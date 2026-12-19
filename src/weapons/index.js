@@ -1,4 +1,4 @@
-// Armes (Claude A). Étape 8 : deux armes (voir definitions.js), changement avec 1 et 2.
+// Armes (Claude A). Étape 10 (mort et réapparition) : deux armes (voir definitions.js), changement avec 1 et 2, liste donnée à l'interface.
 import * as THREE from 'three';
 import { tirer } from './hitscan.js';
 import { ARMES } from './definitions.js';
@@ -23,6 +23,7 @@ export function createWeapons(game, options = {}) {
     game.camera.add(modele);
     return { def, modele, chargeur: def.tailleChargeur, reserve: def.reserveDepart };
   });
+  const noms = armes.map((a) => a.def.nom);
   let courante = 0;
   armes[courante].modele.visible = true;
 
@@ -43,6 +44,7 @@ export function createWeapons(game, options = {}) {
   let delai = 0;
   let recul = 0;       // 1 juste après un tir, redescend vers 0
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
+  let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
   const verrouille = () => document.pointerLockElement === canvas;
   const arme = () => armes[courante];
@@ -72,7 +74,7 @@ export function createWeapons(game, options = {}) {
 
   // Le clic qui capture la souris ne tire pas : à ce moment elle n'est pas encore capturée.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && verrouille()) {
+    if (e.button === 0 && verrouille() && actif) {
       enTrain = true;
       clic = true;
     }
@@ -81,7 +83,7 @@ export function createWeapons(game, options = {}) {
     if (e.button === 0) enTrain = false;
   });
   document.addEventListener('keydown', (e) => {
-    if (!verrouille()) return;
+    if (!verrouille() || !actif) return;
     if (e.code === 'KeyR') demarrerRecharge();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
     const m = /^Digit(\d)$/.exec(e.code);
@@ -106,7 +108,33 @@ export function createWeapons(game, options = {}) {
   }
 
   return {
+    setActif(valeur) {
+      actif = valeur;
+      if (!valeur) {
+        enTrain = false;
+        clic = false;
+        recharge = 0;
+      }
+    },
+    // Munitions pleines et pistolet en main (réapparition).
+    reset() {
+      for (const a of armes) {
+        a.chargeur = a.def.tailleChargeur;
+        a.reserve = a.def.reserveDepart;
+      }
+      armes[courante].modele.visible = false;
+      courante = 0;
+      armes[courante].modele.visible = true;
+      recharge = 0;
+      delai = 0;
+      recul = 0;
+      enTrain = false;
+      clic = false;
+    },
+
     getState: () => ({
+      noms,            // noms de toutes les armes (pour la barre d'armes)
+      index: courante, // numéro de l'arme en main (0 = première)
       nom: arme().def.nom,
       chargeur: arme().chargeur,
       reserve: arme().reserve,
@@ -123,7 +151,7 @@ export function createWeapons(game, options = {}) {
           recharge = 0;
           finirRecharge();
         }
-      } else if (verrouille() && delai === 0) {
+      } else if (actif && verrouille() && delai === 0) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();

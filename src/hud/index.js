@@ -1,4 +1,4 @@
-// Interface en jeu (Claude A) : viseur, barre de vie, munitions, retours visuels.
+// Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
 export function createHud(game) {
   const racine = document.createElement('div');
@@ -78,6 +78,13 @@ export function createHud(game) {
   // Le flash se déclenche tout seul à chaque événement 'player:damaged' (voir CONTRACT.md).
   game?.events.on('player:damaged', ({ amount }) => flashDegats(amount));
 
+  // --- Barre d'armes (en bas, au centre) : une case par arme, celle en main est éclairée ---
+  const barreArmes = document.createElement('div');
+  barreArmes.style.cssText =
+    'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:8px;';
+  racine.append(barreArmes);
+  let casesArmes = [];
+
   document.body.append(racine);
 
   // On ne touche à la page que si une valeur a changé.
@@ -85,17 +92,37 @@ export function createHud(game) {
   let dernierTexteMunitions = null;
   let dernierRecharge = null;
   let dernierNom = null;
+  let dernierIndex = null;
 
   return {
     flashDegats,
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
-    // etat = { vie, nom, chargeur, reserve, rechargement }
+    // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
       if (etat.vie !== derniereVie) {
         derniereVie = etat.vie;
         texteVie.textContent = 'Vie : ' + Math.round(etat.vie);
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
+      }
+      // Barre d'armes : on crée les cases une fois, puis on éclaire celle en main.
+      if (etat.noms && casesArmes.length === 0) {
+        casesArmes = etat.noms.map((n, i) => {
+          const c = document.createElement('div');
+          c.textContent = (i + 1) + '  ' + n;
+          c.style.cssText = 'padding:6px 12px;font-size:14px;border:1px solid #fff;';
+          barreArmes.append(c);
+          return c;
+        });
+      }
+      if (etat.index !== dernierIndex) {
+        dernierIndex = etat.index;
+        casesArmes.forEach((c, i) => {
+          const active = i === etat.index;
+          c.style.background = active ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.5)';
+          c.style.color = active ? '#000' : '#fff';
+          c.style.textShadow = active ? 'none' : '0 0 4px #000';
+        });
       }
       if (etat.nom !== dernierNom) {
         dernierNom = etat.nom;

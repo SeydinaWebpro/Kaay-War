@@ -1,29 +1,48 @@
-// PLACEHOLDER de l'étape 0 — Claude B le remplacera par le vrai monde.
+// Le monde (Claude B). Voir CONTRACT.md : createWorld(game) renvoie colliders, spawnPoints, update.
+// En plus du contrat : resolveMove et groundHeightAt, que le joueur (A) peut appeler pour ne pas traverser les murs.
 import * as THREE from 'three';
+import { createCollision } from './collision.js';
+import { createArena } from './arena.js';
+import { loadVillage } from './village.js';
+import { loadMioraCharacter } from './characters/miora.js';
+
+// Interrupteurs (true / false) :
+const AFFICHER_VILLAGE = true;     // village d'essai (fichiers dans public/models/private/village/)
+const PERSONNAGE_DEMO = true;      // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
 
 export function createWorld(game) {
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshStandardMaterial({ color: 0x556b4f })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  game.scene.add(ground);
+  const colliders = []; // THREE.Box3 : arrêtent les balles et la vue des bots
+  const collision = createCollision();
 
-  const crate = new THREE.Mesh(
-    new THREE.BoxGeometry(2, 2, 2),
-    new THREE.MeshStandardMaterial({ color: 0x8a6a3b })
-  );
-  crate.position.set(0, 1, 0);
-  game.scene.add(crate);
+  createArena(game, colliders, collision);
+  if (AFFICHER_VILLAGE) loadVillage(game, colliders, collision); // arrive un peu plus tard, si ses fichiers sont présents
 
-  game.scene.add(new THREE.HemisphereLight(0xffffff, 0x445544, 1.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-  sun.position.set(10, 20, 5);
-  game.scene.add(sun);
+  // Personnage de démonstration : il marche en cercle (rayon 3 m) autour du point (5, 0, 5)
+  let demo = null;
+  let angle = 0;
+  if (PERSONNAGE_DEMO) {
+    loadMioraCharacter()
+      .then((character) => {
+        demo = character;
+        game.scene.add(character.root);
+      })
+      .catch((error) => console.info('Personnage de démonstration absent (le jeu continue sans) :', error.message));
+  }
 
   return {
-    colliders: [new THREE.Box3().setFromObject(crate)],
-    spawnPoints: [new THREE.Vector3(0, 0, 8)],
-    update(dt) {},
+    colliders,
+    spawnPoints: [new THREE.Vector3(0, 0, 8)], // le premier est celui du joueur
+    // Repousse la position { x, z } hors des obstacles (modifiée sur place). radius : épaisseur du joueur. footY : hauteur des pieds.
+    resolveMove: (position, radius, footY = 0) => collision.resolveMove(position, radius, footY),
+    // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.
+    groundHeightAt: (x, z, footY = 0) => collision.groundHeightAt(x, z, footY),
+    update(dt) {
+      if (!demo) return;
+      const speed = 1.6; // m/s, vitesse de marche
+      angle += (speed / 3) * dt;
+      demo.root.position.set(5 + Math.cos(angle) * 3, 0, 5 + Math.sin(angle) * 3);
+      demo.root.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle)); // regarde dans le sens de la marche
+      demo.animator.update(dt, { speed, airborne: false, crouch: 0 });
+    },
   };
 }

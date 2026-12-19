@@ -1,4 +1,4 @@
-// Joueur (Claude A). Étape 7 : souris + ZQSD + saut + accroupi + tir + interface + collisions + retours visuels.
+// Joueur (Claude A). Étape 10 : mort et réapparition.
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -22,12 +22,33 @@ export function createPlayer(game) {
     look,
     movement,
     weapons,
+    get dead() {
+      return this.health <= 0;
+    },
     getPosition: () => game.camera.position.clone(),
+
     takeDamage(amount) {
+      if (this.dead) return; // un joueur mort ne prend plus de dégâts
       this.health = Math.max(0, this.health - amount);
       game.events.emit('player:damaged', { amount, health: this.health });
-      if (this.health === 0) game.events.emit('player:died', {});
+      if (this.health === 0) {
+        movement.setDead(true);
+        weapons.setActif(false);
+        game.events.emit('player:died', {});
+      }
     },
+
+    // Fait réapparaître le joueur : vie pleine, munitions pleines, debout.
+    // `point` (THREE.Vector3, optionnel) : sinon un point d'apparition du monde au hasard.
+    respawn(point) {
+      const points = game.world.spawnPoints;
+      const p = point ?? points[Math.floor(Math.random() * points.length)] ?? spawn;
+      this.health = 100;
+      movement.reset(p.x, p.y, p.z);
+      weapons.reset();
+      weapons.setActif(true);
+    },
+
     update(dt) {
       movement.update(dt);
       weapons.update(dt);
