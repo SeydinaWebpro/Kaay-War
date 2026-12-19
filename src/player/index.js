@@ -1,16 +1,36 @@
-// PLACEHOLDER de l'étape 0 — Claude A le remplacera (caméra souris, ZQSD...).
+// Joueur (Claude A). Étape 5 : souris + ZQSD + saut + accroupi + tir + interface.
+import { createLook } from './look.js';
+import { createMovement } from './move.js';
+import { createWeapons } from '../weapons/index.js';
+import { createHud } from '../hud/index.js';
+
+const HAUTEUR_YEUX = 1.7;
+
 export function createPlayer(game) {
   const spawn = game.world.spawnPoints[0] ?? new game.THREE.Vector3(0, 0, 0);
-  game.camera.position.set(spawn.x, spawn.y + 1.7, spawn.z);
-  game.camera.lookAt(0, 1, 0);
+  game.camera.position.set(spawn.x, spawn.y + HAUTEUR_YEUX, spawn.z);
 
-  return {
+  const look = createLook(game.camera, game.renderer.domElement);
+  const movement = createMovement(game.camera, look, spawn.y);
+  const weapons = createWeapons(game);
+  const hud = createHud();
+
+  const player = {
     health: 100,
+    look,
+    movement,
+    weapons,
     getPosition: () => game.camera.position.clone(),
     takeDamage(amount) {
       this.health = Math.max(0, this.health - amount);
       game.events.emit('player:damaged', { amount, health: this.health });
+      if (this.health === 0) game.events.emit('player:died', {});
     },
-    update(dt) {},
+    update(dt) {
+      movement.update(dt);
+      weapons.update(dt);
+      hud.update({ vie: this.health, ...weapons.getState() });
+    },
   };
+  return player;
 }

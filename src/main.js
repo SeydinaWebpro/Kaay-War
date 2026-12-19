@@ -18,6 +18,9 @@ const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 500);
 // L'objet "game" est donné à chaque partie (voir CONTRACT.md).
 const game = { THREE, scene, camera, renderer, events, world: null, player: null, enemies: null };
 
+// En mode développement seulement : permet de tester dans la console du navigateur (ex. game.player.takeDamage(30)).
+if (import.meta.env.DEV) window.game = game;
+
 game.world = createWorld(game);
 game.enemies = createEnemies(game);
 game.player = createPlayer(game);
