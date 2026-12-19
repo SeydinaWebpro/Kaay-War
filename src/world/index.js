@@ -5,9 +5,11 @@ import { createCollision } from './collision.js';
 import { createArena } from './arena.js';
 import { loadVillage } from './village.js';
 import { loadMioraCharacter } from './characters/miora.js';
+import { createShowroom } from './showroom.js';
 
 // Interrupteurs (true / false) :
 const AFFICHER_VILLAGE = true;     // village d'essai (fichiers dans public/models/private/village/)
+const EXPOSITION = true;           // armes, personnages, véhicules et entrepôt convertis, placés dans l'arène pour les voir
 const PERSONNAGE_DEMO = true;      // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
 
 export function createWorld(game) {
@@ -29,6 +31,9 @@ export function createWorld(game) {
       .catch((error) => console.info('Personnage de démonstration absent (le jeu continue sans) :', error.message));
   }
 
+  // Les modèles convertis (public/models/private/, catalogue : public/models/CATALOGUE.md)
+  const showroom = EXPOSITION ? createShowroom(game, colliders, collision, THREE) : null;
+
   return {
     colliders,
     spawnPoints: [new THREE.Vector3(0, 0, 8)], // le premier est celui du joueur
@@ -37,6 +42,7 @@ export function createWorld(game) {
     // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.
     groundHeightAt: (x, z, footY = 0) => collision.groundHeightAt(x, z, footY),
     update(dt) {
+      if (showroom) showroom.update(dt);
       if (!demo) return;
       const speed = 1.6; // m/s, vitesse de marche
       angle += (speed / 3) * dt;
