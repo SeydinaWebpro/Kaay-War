@@ -1,6 +1,6 @@
-// Interface en jeu (Claude A) : viseur, barre de vie, munitions.
+// Interface en jeu (Claude A) : viseur, barre de vie, munitions, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
-export function createHud() {
+export function createHud(game) {
   const racine = document.createElement('div');
   racine.style.cssText =
     'position:fixed;inset:0;pointer-events:none;font-family:sans-serif;color:#fff;' +
@@ -34,11 +34,49 @@ export function createHud() {
   const munitions = document.createElement('div');
   munitions.style.cssText =
     'position:absolute;right:24px;bottom:24px;font-size:28px;font-weight:bold;text-align:right;';
+  const nomArme = document.createElement('div');
+  nomArme.style.cssText = 'font-size:14px;font-weight:normal;';
   const infoRecharge = document.createElement('div');
   infoRecharge.style.cssText = 'font-size:14px;font-weight:normal;min-height:18px;';
   const texteMunitions = document.createElement('div');
-  munitions.append(infoRecharge, texteMunitions);
+  munitions.append(nomArme, infoRecharge, texteMunitions);
   racine.append(munitions);
+
+  // --- Flash rouge sur les bords de l'écran quand le joueur est touché ---
+  const flash = document.createElement('div');
+  flash.style.cssText =
+    'position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 140px 50px rgba(200,0,0,0.85);';
+  racine.prepend(flash);
+
+  // --- Marqueur de touche : une petite croix en X autour du viseur ---
+  const marqueur = document.createElement('div');
+  marqueur.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;';
+  const diagonale = (angle) =>
+    barre('left:-11px;top:-1px;width:22px;height:2px;transform:rotate(' + angle + 'deg);');
+  const diagonales = [diagonale(45), diagonale(-45)];
+  marqueur.append(...diagonales);
+  racine.append(marqueur);
+
+  // Montre un élément d'un coup puis le fait disparaître en douceur.
+  function pulse(element, opacite, duree) {
+    element.style.transition = 'none';
+    element.style.opacity = String(opacite);
+    void element.offsetWidth; // force le navigateur à prendre en compte le changement
+    element.style.transition = 'opacity ' + duree + 's ease-out';
+    element.style.opacity = '0';
+  }
+
+  function flashDegats(quantite) {
+    pulse(flash, Math.min(1, 0.35 + quantite / 60), 0.5);
+  }
+
+  function marqueurTouche(mort) {
+    for (const d of diagonales) d.style.background = mort ? '#ff4444' : '#fff';
+    pulse(marqueur, 1, 0.2);
+  }
+
+  // Le flash se déclenche tout seul à chaque événement 'player:damaged' (voir CONTRACT.md).
+  game?.events.on('player:damaged', ({ amount }) => flashDegats(amount));
 
   document.body.append(racine);
 
@@ -46,15 +84,22 @@ export function createHud() {
   let derniereVie = null;
   let dernierTexteMunitions = null;
   let dernierRecharge = null;
+  let dernierNom = null;
 
   return {
-    // etat = { vie, chargeur, reserve, rechargement }
+    flashDegats,
+    marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
+    // etat = { vie, nom, chargeur, reserve, rechargement }
     update(etat) {
       if (etat.vie !== derniereVie) {
         derniereVie = etat.vie;
         texteVie.textContent = 'Vie : ' + Math.round(etat.vie);
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
+      }
+      if (etat.nom !== dernierNom) {
+        dernierNom = etat.nom;
+        nomArme.textContent = etat.nom ?? '';
       }
       const t = etat.chargeur + ' / ' + etat.reserve;
       if (t !== dernierTexteMunitions) {

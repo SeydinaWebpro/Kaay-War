@@ -1,4 +1,4 @@
-// Joueur (Claude A). Étape 5 : souris + ZQSD + saut + accroupi + tir + interface.
+// Joueur (Claude A). Étape 7 : souris + ZQSD + saut + accroupi + tir + interface + collisions + retours visuels.
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -11,9 +11,11 @@ export function createPlayer(game) {
   game.camera.position.set(spawn.x, spawn.y + HAUTEUR_YEUX, spawn.z);
 
   const look = createLook(game.camera, game.renderer.domElement);
-  const movement = createMovement(game.camera, look, spawn.y);
-  const weapons = createWeapons(game);
-  const hud = createHud();
+  const movement = createMovement(game.camera, look, spawn.y, game.world);
+  const hud = createHud(game);
+  const weapons = createWeapons(game, {
+    onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
+  });
 
   const player = {
     health: 100,

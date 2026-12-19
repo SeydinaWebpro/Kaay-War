@@ -1,31 +1,30 @@
-// Armes (Claude A). Étape 5 : l'arme simple a maintenant des munitions et se recharge.
+// Armes (Claude A). Étape 8 : deux armes (voir definitions.js), changement avec 1 et 2.
 import * as THREE from 'three';
 import { tirer } from './hitscan.js';
+import { ARMES } from './definitions.js';
 
-const DEGATS = 25;
-const DELAI_ENTRE_TIRS = 0.2; // secondes (5 tirs par seconde en maintenant le clic)
-const PORTEE = 100;           // mètres
-const DUREE_IMPACT = 0.3;     // secondes
-const TAILLE_CHARGEUR = 12;
-const RESERVE_DEPART = 36;
-const DUREE_RECHARGE = 1.5;   // secondes
+const PORTEE = 100;        // mètres
+const DUREE_IMPACT = 0.3;  // secondes
+const DELAI_CHANGEMENT = 0.25; // temps avant de pouvoir tirer après un changement d'arme
 
-export function createWeapons(game) {
+// options.onHit(ennemi, estMort) est appelée à chaque ennemi touché (pour le marqueur de touche).
+export function createWeapons(game, options = {}) {
   const canvas = game.renderer.domElement;
 
   // La caméra doit être dans la scène pour que l'arme (qui lui est attachée) s'affiche.
   if (!game.camera.parent) game.scene.add(game.camera);
 
-  // --- L'arme : deux boîtes (corps + canon), à remplacer plus tard par un modèle OBJ ---
-  const arme = new THREE.Group();
-  const matiere = new THREE.MeshStandardMaterial({ color: 0x333333 });
-  const corps = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.35), matiere);
-  const canon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.3), matiere);
-  canon.position.set(0, 0.03, -0.3);
-  arme.add(corps, canon);
+  // --- Les armes : un modèle et des munitions chacune ---
   const BASE = new THREE.Vector3(0.22, -0.2, -0.5);
-  arme.position.copy(BASE);
-  game.camera.add(arme);
+  const armes = ARMES.map((def) => {
+    const modele = def.creerModele();
+    modele.position.copy(BASE);
+    modele.visible = false;
+    game.camera.add(modele);
+    return { def, modele, chargeur: def.tailleChargeur, reserve: def.reserveDepart };
+  });
+  let courante = 0;
+  armes[courante].modele.visible = true;
 
   // --- Petites boules jaunes pour voir où le tir arrive ---
   const impacts = [];
@@ -40,54 +39,83 @@ export function createWeapons(game) {
   }
 
   let enTrain = false; // clic gauche maintenu
+  let clic = false;    // un clic vient d'être fait (pour les armes à un tir par clic)
   let delai = 0;
   let recul = 0;       // 1 juste après un tir, redescend vers 0
-  let chargeur = TAILLE_CHARGEUR;
-  let reserve = RESERVE_DEPART;
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
 
   const verrouille = () => document.pointerLockElement === canvas;
+  const arme = () => armes[courante];
 
   function demarrerRecharge() {
-    if (recharge > 0 || chargeur === TAILLE_CHARGEUR || reserve === 0) return;
-    recharge = DUREE_RECHARGE;
+    const a = arme();
+    if (recharge > 0 || a.chargeur === a.def.tailleChargeur || a.reserve === 0) return;
+    recharge = a.def.dureeRecharge;
   }
 
   function finirRecharge() {
-    const prise = Math.min(TAILLE_CHARGEUR - chargeur, reserve);
-    chargeur += prise;
-    reserve -= prise;
+    const a = arme();
+    const prise = Math.min(a.def.tailleChargeur - a.chargeur, a.reserve);
+    a.chargeur += prise;
+    a.reserve -= prise;
+  }
+
+  function changerArme(numero) {
+    if (numero === courante || numero < 0 || numero >= armes.length) return;
+    armes[courante].modele.visible = false;
+    courante = numero;
+    armes[courante].modele.visible = true;
+    recharge = 0; // changer d'arme annule un rechargement en cours
+    delai = DELAI_CHANGEMENT;
+    recul = 0;
   }
 
   // Le clic qui capture la souris ne tire pas : à ce moment elle n'est pas encore capturée.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && verrouille()) enTrain = true;
+    if (e.button === 0 && verrouille()) {
+      enTrain = true;
+      clic = true;
+    }
   });
   document.addEventListener('mouseup', (e) => {
     if (e.button === 0) enTrain = false;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyR' && verrouille()) demarrerRecharge();
+    if (!verrouille()) return;
+    if (e.code === 'KeyR') demarrerRecharge();
+    // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
+    const m = /^Digit(\d)$/.exec(e.code);
+    if (m) changerArme(Number(m[1]) - 1);
   });
   document.addEventListener('pointerlockchange', () => {
     if (!verrouille()) enTrain = false;
   });
 
   function tir() {
-    chargeur -= 1;
-    delai = DELAI_ENTRE_TIRS;
+    const a = arme();
+    a.chargeur -= 1;
+    delai = a.def.delai;
     recul = 1;
     const impact = tirer(game, PORTEE);
     if (!impact) return;
     marquerImpact(impact.point);
-    if (impact.enemy) impact.enemy.takeDamage(DEGATS, { source: 'player' });
+    if (impact.enemy) {
+      impact.enemy.takeDamage(a.def.degats, { source: 'player' });
+      options.onHit?.(impact.enemy, !impact.enemy.alive);
+    }
   }
 
   return {
-    getState: () => ({ chargeur, reserve, rechargement: recharge > 0 }),
+    getState: () => ({
+      nom: arme().def.nom,
+      chargeur: arme().chargeur,
+      reserve: arme().reserve,
+      rechargement: recharge > 0,
+    }),
 
     update(dt) {
       delai = Math.max(0, delai - dt);
+      const a = arme();
 
       if (recharge > 0) {
         recharge -= dt;
@@ -95,15 +123,19 @@ export function createWeapons(game) {
           recharge = 0;
           finirRecharge();
         }
-      } else if (enTrain && verrouille() && delai === 0) {
-        if (chargeur > 0) tir();
-        else demarrerRecharge(); // chargeur vide : on recharge tout seul
+      } else if (verrouille() && delai === 0) {
+        const veutTirer = a.def.automatique ? enTrain : clic;
+        if (veutTirer) {
+          if (a.chargeur > 0) tir();
+          else demarrerRecharge(); // chargeur vide : on recharge tout seul
+        }
       }
+      clic = false; // un clic ne compte que pour l'image où il a lieu
 
       // Petit mouvement de recul de l'arme
       recul = Math.max(0, recul - dt * 8);
-      arme.position.set(BASE.x, BASE.y, BASE.z + recul * 0.08);
-      arme.rotation.x = recul * 0.15;
+      a.modele.position.set(BASE.x, BASE.y, BASE.z + recul * 0.08 * a.def.recul);
+      a.modele.rotation.x = recul * 0.15 * a.def.recul;
 
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {
