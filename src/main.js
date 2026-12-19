@@ -1,0 +1,42 @@
+// Point d'entrée du jeu. Il assemble les 3 parties selon CONTRACT.md.
+// Fichier géré par Claude A (modifications sur demande, via l'utilisateur).
+import * as THREE from 'three';
+import { events } from './core/events.js';
+import { createWorld } from './world/index.js';
+import { createPlayer } from './player/index.js';
+import { createEnemies } from './enemies/index.js';
+
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87a7c4);
+
+const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 500);
+
+// L'objet "game" est donné à chaque partie (voir CONTRACT.md).
+const game = { THREE, scene, camera, renderer, events, world: null, player: null, enemies: null };
+
+game.world = createWorld(game);
+game.enemies = createEnemies(game);
+game.player = createPlayer(game);
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05); // secondes, plafonné
+  game.world.update(dt);
+  game.enemies.update(dt);
+  game.player.update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();
