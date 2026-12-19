@@ -1,10 +1,28 @@
 // Un ennemi (bot). Pour l'instant : une forme simple (une "pilule" + une tête + une visière).
 // Il respecte CONTRACT.md : object3D, alive, takeDamage(amount, info).
 // Les modèles 3D de personnages viendront plus tard, sans changer ce contrat.
+import { voitLaCible } from './vision.js';
 
 const VIE_MAX = 100;
 const DUREE_FLASH = 0.1; // secondes pendant lesquelles le bot devient rouge quand il est touché
 const VITESSE_ROTATION = 4; // radians par seconde (4 ≈ un demi-tour en 0,8 s)
+
+const DISTANCE_VUE = 25; // le bot ne voit pas le joueur au-delà de cette distance (en mètres)
+const HAUTEUR_YEUX = 1.6; // hauteur des yeux du bot au-dessus de ses pieds (mètres)
+
+const VITESSE_MARCHE = 3; // mètres par seconde
+const DISTANCE_ARRET = 5; // le bot s'arrête à cette distance du joueur (en mètres)
+const RAYON = 0.4; // "épaisseur" du bot pour les collisions (vu du dessus : un cercle)
+const HAUTEUR_BOT = 1.85; // mètres
+const HAUTEUR_MARCHE = 0.3; // un obstacle plus bas que ça (sol, bordure) ne bloque pas le bot
+const DISTANCE_MIN_BOTS = 2 * RAYON; // deux bots ne se rapprochent pas à moins de 0,8 m l'un de l'autre
+
+const DEGATS_TIR = 10; // points de vie retirés au joueur à chaque tir
+const DELAI_TIR = 1; // secondes entre deux tirs
+const DELAI_REACTION = 0.5; // secondes avant le premier tir, une fois le joueur à portée et en face
+const PORTEE_TIR = 6; // mètres
+const ANGLE_TIR = 0.3; // radians (≈ 17°) : le bot ne tire que s'il regarde à peu près vers le joueur
+const DUREE_ECLAIR = 0.1; // secondes pendant lesquelles la visière devient blanche à chaque tir
 
 // position : THREE.Vector3 (au sol)
 // onDeath(enemy) : appelée une seule fois, au moment où le bot meurt
@@ -13,11 +31,13 @@ export function createEnemy(game, position, onDeath) {
 
   const COULEUR_NORMALE = new THREE.Color(0x3b6ea5); // bleu
   const COULEUR_TOUCHE = new THREE.Color(0xff3030); // rouge
+  const COULEUR_VISIERE = new THREE.Color(0xffd34d); // jaune
+  const COULEUR_ECLAIR = new THREE.Color(0xffffff); // blanc
 
   // Un seul matériau pour le corps et la tête : changer sa couleur colore tout le bot.
   const material = new THREE.MeshStandardMaterial({ color: COULEUR_NORMALE });
   // La visière a son propre matériau : elle reste jaune, même quand le bot est touché.
-  const materialVisiere = new THREE.MeshStandardMaterial({ color: 0xffd34d });
+  const materialVisiere = new THREE.MeshStandardMaterial({ color: COULEUR_VISIERE });
 
   // Capsule : hauteur totale = 0.8 + 2 × 0.35 = 1.5 m. Elle est posée au sol (y = 0).
   const corps = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 12), material);
@@ -35,6 +55,9 @@ export function createEnemy(game, position, onDeath) {
   object3D.position.copy(position);
 
   let flash = 0; // temps restant (en secondes) pendant lequel le bot reste rouge
+  let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
+  let attente = DELAI_REACTION; // temps restant avant le prochain tir
+  const yeux = { x: 0, y: 0, z: 0 }; // position des yeux, recalculée à chaque image
 
   const enemy = {
     object3D,
@@ -50,29 +73,142 @@ export function createEnemy(game, position, onDeath) {
       if (enemy.health <= 0) die();
     },
 
-    // dt : secondes écoulées. cible : THREE.Vector3 (position du joueur), ou undefined.
-    update(dt, cible) {
+    // dt : secondes écoulées.
+    // cible : THREE.Vector3 (position du joueur), ou undefined.
+    // colliders : liste de THREE.Box3 (obstacles fournis par le monde de B).
+    // autres : liste des ennemis du jeu (le bot lui-même et les morts sont ignorés).
+    update(dt, cible, colliders, autres) {
       if (flash > 0) {
         flash -= dt;
         if (flash <= 0) material.color.copy(COULEUR_NORMALE);
       }
-      if (cible) tournerVers(cible, dt);
+      if (eclair > 0) {
+        eclair -= dt;
+        if (eclair <= 0) materialVisiere.color.copy(COULEUR_VISIERE);
+      }
+
+      const obstacles = colliders ?? [];
+      const voisins = autres ?? [];
+      if (cible && voit(cible, obstacles)) {
+        tournerVers(cible, dt);
+        avancerVers(cible, dt, obstacles, voisins);
+        attaquer(cible, dt);
+      } else {
+        // Il ne voit pas le joueur : il ne bouge pas et ne tire pas (pour l'instant, il ne
+        // le cherche pas non plus). Quand il le reverra, il aura un temps de réaction.
+        attente = Math.max(attente, DELAI_REACTION);
+      }
     },
   };
 
-  // Tourne le bot (autour de l'axe vertical seulement) vers la cible, progressivement.
-  function tournerVers(cible, dt) {
+  // Vrai si le bot voit le joueur : assez près, et aucun obstacle entre ses yeux et la cible.
+  // "cible" est la position donnée par le joueur (CONTRACT.md : getPosition), à hauteur de caméra.
+  function voit(cible, colliders) {
+    yeux.x = object3D.position.x;
+    yeux.y = object3D.position.y + HAUTEUR_YEUX;
+    yeux.z = object3D.position.z;
+    return voitLaCible(yeux, cible, colliders, DISTANCE_VUE);
+  }
+
+  // Écart d'angle (en radians, entre -π et +π) entre là où le bot regarde
+  // et la direction de la cible. 0 = il regarde droit vers elle.
+  function ecartVers(cible) {
     const dx = cible.x - object3D.position.x;
     const dz = cible.z - object3D.position.z;
-    if (dx * dx + dz * dz < 0.0001) return; // cible pile au même endroit : rien à viser
-
+    if (dx * dx + dz * dz < 0.0001) return 0; // cible pile au même endroit : rien à viser
     const angleVoulu = Math.atan2(dx, dz); // 0 = vers +Z
-    let ecart = angleVoulu - object3D.rotation.y;
+    const ecart = angleVoulu - object3D.rotation.y;
     // On ramène l'écart entre -π et +π, pour tourner par le chemin le plus court.
-    ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
+    return Math.atan2(Math.sin(ecart), Math.cos(ecart));
+  }
 
+  // Tourne le bot (autour de l'axe vertical seulement) vers la cible, progressivement.
+  function tournerVers(cible, dt) {
     const pasMax = VITESSE_ROTATION * dt; // on ne tourne pas plus vite que ça
-    object3D.rotation.y += Math.max(-pasMax, Math.min(pasMax, ecart));
+    object3D.rotation.y += Math.max(-pasMax, Math.min(pasMax, ecartVers(cible)));
+  }
+
+  // Avance en ligne droite vers la cible, et s'arrête à DISTANCE_ARRET mètres d'elle.
+  // Il n'y a pas encore de recherche de chemin : si le corps du bot (plus épais que son
+  // regard) accroche un obstacle ou un autre bot, il glisse le long ; s'il est vraiment
+  // coincé, il reste là (par exemple, derrière un autre bot qui lui barre la route).
+  function avancerVers(cible, dt, colliders, voisins) {
+    const pos = object3D.position;
+    const dx = cible.x - pos.x;
+    const dz = cible.z - pos.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= DISTANCE_ARRET) return; // assez près : on reste là
+
+    // Le pas ne dépasse jamais la distance d'arrêt (pas de va-et-vient).
+    const pas = Math.min(VITESSE_MARCHE * dt, distance - DISTANCE_ARRET);
+    const mx = (dx / distance) * pas;
+    const mz = (dz / distance) * pas;
+
+    // On essaie l'axe X puis l'axe Z séparément : si un seul est bloqué,
+    // le bot continue sur l'autre et glisse le long du mur.
+    if (!toucheUnObstacle(pos.x + mx, pos.z, colliders) && !percuteUnBot(pos.x + mx, pos.z, voisins)) pos.x += mx;
+    if (!toucheUnObstacle(pos.x, pos.z + mz, colliders) && !percuteUnBot(pos.x, pos.z + mz, voisins)) pos.z += mz;
+  }
+
+  // Tire sur le joueur : il faut qu'il soit vivant, à portée, et que le bot le regarde.
+  // (Cette fonction n'est appelée que si le bot VOIT le joueur : pas de tir à travers les murs.)
+  // Le tir touche toujours : pas de visée approximative pour l'instant.
+  function attaquer(cible, dt) {
+    const joueur = game.player;
+    const distance = Math.hypot(cible.x - object3D.position.x, cible.z - object3D.position.z);
+    const pret =
+      joueur &&
+      joueur.health > 0 &&
+      distance <= PORTEE_TIR &&
+      Math.abs(ecartVers(cible)) <= ANGLE_TIR;
+
+    if (!pret) {
+      // Pas en position : le prochain tir ne partira pas avant un petit temps de réaction.
+      attente = Math.max(attente, DELAI_REACTION);
+      return;
+    }
+    attente -= dt;
+    if (attente > 0) return;
+
+    joueur.takeDamage(DEGATS_TIR); // CONTRACT.md : le joueur (A) gère sa vie et sa mort
+    attente = DELAI_TIR;
+    materialVisiere.color.copy(COULEUR_ECLAIR); // petit éclair blanc : "il vient de tirer"
+    eclair = DUREE_ECLAIR;
+  }
+
+  // Vrai si, en allant en (x, z), le bot se rapprocherait d'un autre bot déjà trop près de lui.
+  // On ne bloque que les mouvements qui RAPPROCHENT : un bot déjà collé à un autre (par exemple
+  // parce qu'ils sont apparus au même endroit) peut toujours s'éloigner, donc il n'est jamais figé.
+  function percuteUnBot(x, z, voisins) {
+    const px = object3D.position.x;
+    const pz = object3D.position.z;
+    for (const autre of voisins) {
+      if (autre === enemy || !autre.alive) continue;
+      const o = autre.object3D.position;
+      const apres = (x - o.x) ** 2 + (z - o.z) ** 2;
+      if (apres >= DISTANCE_MIN_BOTS * DISTANCE_MIN_BOTS) continue; // assez loin : pas de souci
+      const avant = (px - o.x) ** 2 + (pz - o.z) ** 2;
+      if (apres < avant) return true; // il se rapprocherait d'un bot déjà trop près : refusé
+    }
+    return false;
+  }
+
+  // Vrai si le bot, placé en (x, z), toucherait un obstacle.
+  // Vu du dessus, le bot est un cercle et chaque obstacle un rectangle.
+  function toucheUnObstacle(x, z, colliders) {
+    const pied = object3D.position.y;
+    for (const boite of colliders) {
+      // On ignore les boîtes qui ne gênent pas la marche : le sol (ou une bordure basse)
+      // et tout ce qui est au-dessus de la tête du bot.
+      if (boite.max.y <= pied + HAUTEUR_MARCHE || boite.min.y >= pied + HAUTEUR_BOT) continue;
+      // Point de la boîte le plus proche du centre du bot.
+      const px = Math.max(boite.min.x, Math.min(x, boite.max.x));
+      const pz = Math.max(boite.min.z, Math.min(z, boite.max.z));
+      const ex = x - px;
+      const ez = z - pz;
+      if (ex * ex + ez * ez < RAYON * RAYON) return true;
+    }
+    return false;
   }
 
   function die() {

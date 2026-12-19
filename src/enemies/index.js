@@ -1,10 +1,32 @@
 // Gestionnaire des ennemis. Respecte CONTRACT.md : createEnemies(game) renvoie { list, update }.
+// J'ajoute aussi spawn(position) et mode (les vagues) : ça n'enlève rien au contrat.
+// Le mode de jeu est lancé ici : ça évite de toucher à main.js, qui est à Claude A.
 import { createEnemy } from './enemy.js';
+import { createWaves } from '../modes/waves.js';
+import { createWaveBanner } from '../ui/waveBanner.js';
 
-// Position de test du bot (x, y, z). PROVISOIRE : à remplacer quand on saura
-// où Claude B veut faire apparaître les bots. Placée sur le côté de la caisse
-// au centre, pour être visible depuis le point de départ du joueur.
-const POSITION_TEST = [4, 0, -2];
+// Endroits où les bots apparaissent (x, y, z), en mètres. PROVISOIRES : à remplacer quand on
+// saura où Claude B veut faire apparaître les bots (aujourd'hui son monde n'a qu'un seul point
+// d'apparition, celui du joueur). Choisis pour le monde de test actuel : un sol de 60 m × 60 m,
+// une caisse au centre, le joueur qui démarre en (0, 0, 8). Chacun voit le joueur au départ.
+// Le nombre de positions est aussi le nombre maximum de bots dans une vague.
+const POSITIONS_APPARITION = [
+  [4, 0, -2],
+  [-9, 0, -5],
+  [12, 0, 6],
+  [-14, 0, 12],
+  [8, 0, -12],
+  [-16, 0, -3],
+  [16, 0, -6],
+  [-6, 0, 20],
+];
+
+// Pour tester dans la console du navigateur (F12, avec "npm run dev"), "game" est fourni par main.js :
+//   game.enemies.list.slice().forEach((e) => e.takeDamage(100))  -> tue tous les bots
+//   game.enemies.mode.getState()                          -> vague, score, bots restants...
+//   game.enemies.spawn(new game.THREE.Vector3(5, 0, -5))  -> ajoute un bot
+//   game.player.takeDamage(30)                            -> le joueur est touché
+//   game.camera.position.set(-3, 1.7, 0)                  -> téléporte le joueur
 
 export function createEnemies(game) {
   const { THREE } = game;
@@ -25,24 +47,28 @@ export function createEnemies(game) {
     return enemy;
   }
 
-  spawn(new THREE.Vector3(...POSITION_TEST));
-
-  const enemies = {
+  const banner = createWaveBanner();
+  const mode = createWaves({
+    events: game.events,
     list,
+    spawnAt: ([x, y, z]) => spawn(new THREE.Vector3(x, y, z)),
+    positions: POSITIONS_APPARITION,
+  });
+
+  return {
+    list,
+    spawn,
+    mode,
     update(dt) {
-      // Position du joueur : il est créé après les ennemis, donc on la lit à chaque image
-      // (jamais à la création). On la lit une seule fois pour tous les bots.
+      mode.update(dt); // peut faire apparaître une vague
+      // Le joueur est créé après les ennemis : on lit sa position à chaque image
+      // (jamais à la création), une seule fois pour tous les bots.
       const cible = game.player?.getPosition();
-      for (const enemy of list) enemy.update(dt, cible);
+      // Les obstacles viennent du monde de B (CONTRACT.md : world.colliders).
+      const colliders = game.world?.colliders ?? [];
+      // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
+      for (const enemy of list) enemy.update(dt, cible, colliders, list);
+      banner.update(mode.getState());
     },
   };
-
-  // Pour tester sans les armes de A : ouvre la console du navigateur (F12) et tape
-  //   enemies.list[0].takeDamage(30)               -> le bot est touché (4 fois = il meurt)
-  //   enemies.list[0].object3D.rotation.y = Math.PI -> on le fait regarder ailleurs,
-  //                                                    puis on le voit se retourner vers le joueur
-  // Actif seulement avec "npm run dev", jamais dans le jeu publié.
-  if (import.meta.env.DEV) window.enemies = enemies;
-
-  return enemies;
 }
