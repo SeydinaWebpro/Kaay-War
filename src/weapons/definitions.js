@@ -56,4 +56,46 @@ export const ARMES = [
         [0.05, 0.14, 0.08, 0, -0.12, 0.05],// chargeur
       ]),
   },
+  // --- Armes à ramasser dans l'arène (voir pickups.js) ---
+  {
+    nom: 'Mitraillette',
+    degats: 14,
+    delai: 0.07,
+    automatique: true,
+    tailleChargeur: 32,
+    reserveDepart: 96,
+    dureeRecharge: 1.8,
+    recul: 0.4,
+    modeleId: 'sig_sauer_mpx',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.03, -0.6],
+    creerModele: () =>
+      modele(0x2d3a2d, [
+        [0.07, 0.13, 0.5, 0, 0, 0],         // corps
+        [0.04, 0.04, 0.35, 0, 0.03, -0.4],  // canon
+        [0.05, 0.16, 0.07, 0, -0.13, 0.05], // chargeur
+      ]),
+  },
+  {
+    nom: 'Fusil à pompe',
+    degats: 60,           // un seul gros tir (pas de plomb multiples pour l'instant)
+    delai: 0.9,
+    automatique: false,
+    tailleChargeur: 6,
+    reserveDepart: 24,
+    dureeRecharge: 2.5,
+    recul: 2,
+    modeleId: 'zombie_shotgun',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.04, -0.7],
+    creerModele: () =>
+      modele(0x6a4a2a, [
+        [0.08, 0.12, 0.55, 0, 0, 0],        // corps
+        [0.05, 0.05, 0.5, 0, 0.04, -0.45],  // canon
+      ]),
+  },
 ];
+
+// Les armes avec lesquelles on commence (et on réapparaît), une par place : touches 1 et 2.
+// On porte 2 armes au maximum ; les autres se ramassent.
+export const ARMES_DEPART = [ARMES[0], ARMES[1]];

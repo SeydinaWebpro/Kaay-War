@@ -84,6 +84,15 @@ export function createHud(game) {
     'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:8px;';
   racine.append(barreArmes);
   let casesArmes = [];
+  let dernieresNoms = null;
+
+  // --- Message d'invite (au-dessus de la barre d'armes) : « E : ramasser ... » ---
+  const texteInvite = document.createElement('div');
+  texteInvite.style.cssText =
+    'position:absolute;left:50%;bottom:72px;transform:translateX(-50%);font-size:18px;' +
+    'font-weight:bold;white-space:nowrap;';
+  racine.append(texteInvite);
+  let derniereInvite = null;
 
   document.body.append(racine);
 
@@ -105,8 +114,11 @@ export function createHud(game) {
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
-      // Barre d'armes : on crée les cases une fois, puis on éclaire celle en main.
-      if (etat.noms && casesArmes.length === 0) {
+      // Barre d'armes : on refait les cases quand les armes portées changent, puis on éclaire celle en main.
+      const cleNoms = etat.noms ? etat.noms.join('|') : null;
+      if (etat.noms && cleNoms !== dernieresNoms) {
+        dernieresNoms = cleNoms;
+        barreArmes.replaceChildren();
         casesArmes = etat.noms.map((n, i) => {
           const c = document.createElement('div');
           c.textContent = (i + 1) + '  ' + n;
@@ -114,6 +126,11 @@ export function createHud(game) {
           barreArmes.append(c);
           return c;
         });
+        dernierIndex = null; // force le style « arme en main » sur les nouvelles cases
+      }
+      if (etat.invite !== undefined && etat.invite !== derniereInvite) {
+        derniereInvite = etat.invite;
+        texteInvite.textContent = etat.invite;
       }
       if (etat.index !== dernierIndex) {
         dernierIndex = etat.index;
