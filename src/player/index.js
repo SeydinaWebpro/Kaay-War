@@ -20,6 +20,7 @@ export function createPlayer(game) {
     onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
   });
 
+  const baseFov = game.camera.fov; // champ de vision normal
   const soins = createSoins(game); // trousses de soins posées dans l'arène
 
   let depuisMort = 0;        // secondes écoulées depuis la mort
@@ -84,6 +85,10 @@ export function createPlayer(game) {
       }
       movement.update(dt);
       weapons.update(dt);
+      // Visée : la souris et la marche ralentissent avec le zoom
+      const etatArme = weapons.getState();
+      look.setFacteur(baseFov ? game.camera.fov / baseFov : 1);
+      movement.setVisee(etatArme.visee > 0.5);
       // Trousses de soins : on les ramasse en marchant dessus, si on a perdu de la vie
       const pos = game.camera.position;
       const soin = soins.update(dt, pos.x, pos.z, !this.dead && this.health < VIE_MAX);

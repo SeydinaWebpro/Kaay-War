@@ -12,10 +12,12 @@ export function createHud(game) {
     b.style.cssText = 'position:absolute;background:#fff;box-shadow:0 0 2px #000;' + css;
     return b;
   };
-  racine.append(
+  const viseur = [
     barre('left:50%;top:50%;width:14px;height:2px;transform:translate(-50%,-50%);'),
-    barre('left:50%;top:50%;width:2px;height:14px;transform:translate(-50%,-50%);')
-  );
+    barre('left:50%;top:50%;width:2px;height:14px;transform:translate(-50%,-50%);'),
+  ];
+  racine.append(...viseur);
+  let derniereVisee = null;
 
   // --- Barre de vie (en bas à gauche) ---
   const blocVie = document.createElement('div');
@@ -138,6 +140,11 @@ export function createHud(game) {
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
+      // En visée, la croix s'estompe (le tir part toujours du centre de l'écran)
+      if (etat.visee !== undefined && etat.visee !== derniereVisee) {
+        derniereVisee = etat.visee;
+        for (const b of viseur) b.style.opacity = String(1 - 0.8 * etat.visee);
+      }
       if (etat.vie !== derniereVie) {
         derniereVie = etat.vie;
         texteVie.textContent = 'Vie : ' + Math.round(etat.vie);

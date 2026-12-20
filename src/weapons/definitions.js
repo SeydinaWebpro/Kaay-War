@@ -29,6 +29,7 @@ export const ARMES = [
     dureeRecharge: 1.5,   // secondes
     recul: 1,             // force de l'animation de recul
     modeleId: 'cz_scorpion_evo',
+    fovVisee: 58,         // zoom en visée (clic droit) : plus petit = plus de zoom
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.03, -0.47],
     creerModele: () =>
@@ -47,6 +48,7 @@ export const ARMES = [
     dureeRecharge: 2,
     recul: 0.5,
     modeleId: 'acr_rifle',
+    fovVisee: 45,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.04, -0.745],
     creerModele: () =>
@@ -67,6 +69,7 @@ export const ARMES = [
     dureeRecharge: 1.8,
     recul: 0.4,
     modeleId: 'sig_sauer_mpx',
+    fovVisee: 55,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.03, -0.6],
     creerModele: () =>
@@ -86,6 +89,7 @@ export const ARMES = [
     dureeRecharge: 2.5,
     recul: 2,
     modeleId: 'zombie_shotgun',
+    fovVisee: 62,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.04, -0.7],
     creerModele: () =>

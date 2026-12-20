@@ -12,6 +12,8 @@ const DELAI_CHANGEMENT = 0.25; // temps avant de pouvoir tirer après un changem
 const DUREE_FLASH = 0.05;  // secondes d'affichage du flash à la bouche du canon
 const POSITION_BOITE = [0.22, -0.2, -0.5]; // où se place la forme en boîtes (repli)
 const POSITION_MODELE = [0.2, -0.2, -0.6]; // où se place un vrai modèle (sauf `position` dans la définition)
+const VITESSE_VISEE = 10;   // vitesse de la transition normal <-> visée (1 / seconde)
+const FOV_VISEE_DEFAUT = 55; // champ de vision en visée (plus petit = plus de zoom)
 const DISTANCE_LACHER = 1;  // l'arme lâchée tombe à 1 m devant le joueur
 
 // options.onHit(ennemi, estMort) est appelée à chaque ennemi touché (pour le marqueur de touche).
@@ -86,6 +88,9 @@ export function createWeapons(game, options = {}) {
     impacts.push({ mesh: m, vie: DUREE_IMPACT });
   }
 
+  const fovBase = game.camera.fov; // champ de vision normal (rétabli en sortant de la visée)
+  let visee = false;   // clic droit maintenu : on vise
+  let niveauVisee = 0; // 0 = normal, 1 = visée complète (transition douce)
   let enTrain = false; // clic gauche maintenu
   let clic = false;    // un clic vient d'être fait (pour les armes à un tir par clic)
   let delai = 0;
@@ -119,6 +124,15 @@ export function createWeapons(game, options = {}) {
     delai = DELAI_CHANGEMENT;
     recul = 0;
     cacherFlash();
+  }
+
+  // Champ de vision de la caméra selon le niveau de visée (zoom plus ou moins fort selon l'arme).
+  function appliquerFov() {
+    if (fovBase === undefined) return;
+    const fov = fovBase + ((arme().def.fovVisee ?? FOV_VISEE_DEFAUT) - fovBase) * niveauVisee;
+    if (Math.abs(game.camera.fov - fov) < 1e-3) return;
+    game.camera.fov = fov;
+    game.camera.updateProjectionMatrix?.();
   }
 
   function cacherFlash() {
@@ -166,7 +180,16 @@ export function createWeapons(game, options = {}) {
   });
   document.addEventListener('mouseup', (e) => {
     if (e.button === 0) enTrain = false;
+    if (e.button === 2) visee = false;
   });
+  // Clic droit maintenu = viser. Pas de menu du navigateur pendant le jeu.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button === 2 && verrouille() && actif) visee = true;
+  });
+  document.addEventListener('contextmenu', (e) => {
+    if (verrouille()) e.preventDefault();
+  });
+  window.addEventListener('blur', () => { visee = false; });
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
     if (e.code === 'KeyR') demarrerRecharge();
@@ -176,7 +199,10 @@ export function createWeapons(game, options = {}) {
     if (m) changerArme(Number(m[1]) - 1);
   });
   document.addEventListener('pointerlockchange', () => {
-    if (!verrouille()) enTrain = false;
+    if (!verrouille()) {
+      enTrain = false;
+      visee = false;
+    }
   });
 
   function tir() {
@@ -204,6 +230,7 @@ export function createWeapons(game, options = {}) {
         enTrain = false;
         clic = false;
         recharge = 0;
+        visee = false;
       }
     },
     // Réapparition : armes de départ avec munitions pleines, arme 1 en main, armes du sol remises en place.
@@ -227,6 +254,9 @@ export function createWeapons(game, options = {}) {
       recul = 0;
       enTrain = false;
       clic = false;
+      visee = false;
+      niveauVisee = 0;
+      appliquerFov();
     },
 
     getState: () => ({
@@ -236,6 +266,7 @@ export function createWeapons(game, options = {}) {
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,
+      visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
       invite,          // ex. « E : ramasser Fusil à pompe » (vide si rien à portée)
     }),
 
@@ -271,10 +302,25 @@ export function createWeapons(game, options = {}) {
         if (flashRestant <= 0) a.flash.visible = false;
       }
 
-      // Petit mouvement de recul de l'arme
+      // Visée : transition douce, zoom de la caméra, arme ramenée au centre de l'écran
+      const cible = visee && actif ? 1 : 0;
+      const pas = VITESSE_VISEE * dt;
+      niveauVisee += Math.max(-pas, Math.min(pas, cible - niveauVisee));
+      appliquerFov();
+      const v = niveauVisee;
+      // Position de l'arme en visée : au centre (x = 0), un peu plus haut. `positionVisee` dans la
+      // définition de l'arme peut la régler à la main ([droite, haut, devant]).
+      const pv = a.def.positionVisee ?? [0, a.base.y + 0.07, a.base.z + 0.05];
+
+      // Petit mouvement de recul de l'arme (deux fois plus faible en visée)
       recul = Math.max(0, recul - dt * 8);
-      a.modele.position.set(a.base.x, a.base.y, a.base.z + recul * 0.08 * a.def.recul);
-      a.modele.rotation.x = recul * 0.15 * a.def.recul;
+      const reculEffectif = recul * (1 - 0.5 * v);
+      a.modele.position.set(
+        a.base.x + (pv[0] - a.base.x) * v,
+        a.base.y + (pv[1] - a.base.y) * v,
+        a.base.z + (pv[2] - a.base.z) * v + reculEffectif * 0.08 * a.def.recul
+      );
+      a.modele.rotation.x = reculEffectif * 0.15 * a.def.recul;
 
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {
