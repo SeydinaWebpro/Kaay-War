@@ -525,5 +525,65 @@ export const MODELS = {
       37.736
     ],
     "note": "avec son lot (pelouse + trottoir) ; façade sans sens imposé"
+  },
+  "himars_m142": {
+    "file": "vehicles/himars_m142.glb",
+    "category": "vehicles",
+    "name": "Camion lance-roquettes HIMARS",
+    "triangles": 128674,
+    "size": [
+      2.457,
+      4.05,
+      7.0
+    ],
+    "note": "lourd (129 000 triangles, 5,5 Mo) : à placer en un seul exemplaire"
+  },
+  "standard_motorcycle": {
+    "file": "vehicles/standard_motorcycle.glb",
+    "category": "vehicles",
+    "name": "Moto standard",
+    "triangles": 140048,
+    "size": [
+      0.759,
+      1.1,
+      2.1
+    ],
+    "note": "lourd (140 000 triangles) ; noire"
+  },
+  "bmw_e30": {
+    "file": "vehicles/bmw_e30.glb",
+    "category": "vehicles",
+    "name": "BMW E30 (stance)",
+    "triangles": 691013,
+    "size": [
+      1.79,
+      1.272,
+      4.3
+    ],
+    "note": "très lourd (691 000 triangles, 22 Mo), sans couleur (gris) : un seul exemplaire, sinon le jeu ralentit"
+  },
+  "scifi_character_02": {
+    "file": "characters/scifi_character_02.glb",
+    "category": "characters",
+    "name": "Soldat sci-fi 02",
+    "triangles": 104670,
+    "size": [
+      0.699,
+      1.8,
+      0.491
+    ],
+    "note": "lourd (105 000 triangles) : à réserver à un personnage mis en valeur, pas aux bots"
+  },
+  "wooden_village": {
+    "file": "buildings/wooden_village.glb",
+    "category": "buildings",
+    "name": "Village en bois (ensemble de maisons)",
+    "triangles": 12443,
+    "size": [
+      40.0,
+      7.97,
+      17.925
+    ],
+    "note": "l'ensemble fait 40 m de large (échelle 4) ; village.js utilise toujours l'OBJ d'origine pour ses collisions fines"
   }
 };

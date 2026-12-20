@@ -56,9 +56,9 @@ Triangles = total du fichier d'origine. « Prêt » = converti, avec son id.
 | Railway tank | 45 287 | **prêt** (`railway_tank`) |  |
 |  ustom-bike | 50 137 | **prêt** (`custom_bike`) | .mtl introuvable |
 | 1969 Camaro SS Low-poly 3D model | 58 368 | **prêt** (`camaro_ss_1969`) |  |
-| M142 HIMARS Low-poly 3D model | 157 114 | à convertir | trop lourd pour le jeu (à alléger) |
-| Standard Motorcycle Low-poly 3D model | 168 488 | à convertir | trop lourd pour le jeu (à alléger) |
-| BMW E30 Coupe Stanced | 691 013 | à convertir | .mtl introuvable |
+| M142 HIMARS Low-poly 3D model | 157 114 | **prêt** (`himars_m142`) | lourd, voir `catalog.js` |
+| Standard Motorcycle Low-poly 3D model | 168 488 | **prêt** (`standard_motorcycle`) | lourd, voir `catalog.js` |
+| BMW E30 Coupe Stanced | 691 013 | **prêt** (`bmw_e30`) | lourd, voir `catalog.js` |
 
 ### Personnages
 
@@ -74,23 +74,24 @@ Triangles = total du fichier d'origine. « Prêt » = converti, avec son id.
 | Violet Ver4 - Cartoon character | 62 378 | **prêt** (`violet_cartoon`) |  |
 | Cyberpunk Bled Cyborg PBR - 3D Model | 83 840 | **prêt** (`cyborg_pbr`) |  |
 | Siren 3D | 90 722 | **prêt** (`siren_3d`) |  |
-| Sci-fi Character 02 Low-poly 3D model | 133 110 | à convertir | trop lourd pour le jeu (à alléger) |
-| Nehira anime character | 294 327 | à convertir | trop lourd pour le jeu (à alléger) |
+| Sci-fi Character 02 Low-poly 3D model | 133 110 | **prêt** (`scifi_character_02`) | lourd, voir `catalog.js` |
+| Nehira anime character | 294 327 | **impossible** | OBJ cassé (points écrasés) ; utiliser le .fbx directement |
 
 ### Bâtiments
 
 | Modèle | Triangles | Statut | Remarque |
 |---|---:|---|---|
 | Warehouse building Low-poly 3D model Low-poly 3D model | 33 938 | **prêt** (`warehouse`) |  |
-| Wooden Village Low-poly 3D model | 40 883 | utilisé en OBJ par `src/world/village.js` | pas converti en .glb |
+| Wooden Village Low-poly 3D model | 40 883 | **prêt** (`wooden_village`) | 40 m de large (échelle 4) |
 | Palace of Westminster 3D model | 56 483 | **prêt** (`palace_westminster`) |  |
 | Skyscrapers collection tall building Low-poly 3D model 1 | 121 179 | **prêt** (`city_tower_1` à `city_tower_9`) | découpé en 9 immeubles de 6 000 à 8 000 triangles, chacun avec son lot |
 
 ## La carte « ville » (`src/world/city.js`)
-Quadrillage de rues (largeur 14 m), place centrale dégagée où apparaissent joueur et bots, 12 lots (9 tours + entrepôt), véhicules en couverture, barrières de béton. Sans les modèles (version publiée), des blocs gris les remplacent. Interrupteur `CARTE` dans `src/world/index.js` (`'ville'` ou `'arene'`).
+Quadrillage de rues, trottoirs surélevés, passages piétons, place centrale dégagée où apparaissent joueur et bots, 12 lots (9 tours + entrepôt), véhicules posés au milieu des rues et garés le long des trottoirs, lampadaires, arbres, barrières de béton (environ 2 millions de triangles ; `VEHICULES_LOURDS = false` dans `city.js` retire le BMW et le HIMARS). Sans les modèles (version publiée), des blocs gris les remplacent. Interrupteur `CARTE` dans `src/world/index.js` (`'ville'` ou `'arene'`).
 
 ## À savoir
-- Les 5 modèles trop lourds (HIMARS, moto standard, BMW E30, Sci-fi Character 02, Nehira) ne sont pas convertis : il faut d'abord les alléger.
+- Les modèles lourds (HIMARS, moto standard, BMW E30 : 691 000 triangles, Soldat sci-fi 02) sont convertis tels quels : un seul exemplaire chacun, jamais pour des bots.
+- **Nehira (anime) : impossible**, son fichier OBJ est cassé (tous les points sont écrasés sur une ligne). Il faudrait charger son fichier .fbx directement avec le FBXLoader, comme pour Miora.
 - Camaro SS 1969 : une seule voiture gardée. Palais de Westminster : 4 bâtiments séparés. Moto custom et Cyborg : gris (textures absentes).
 - Armes : l'id est dans `catalog.js` ; le canon pointe vers -Z, `muzzle` donne la bouche.
 - Jumelles et gilet : pas d'orientation imposée.

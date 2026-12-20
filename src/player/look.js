@@ -6,6 +6,7 @@ const PITCH_MAX = Math.PI / 2 - 0.01; // on ne peut pas se retourner la tête à
 export function createLook(camera, canvas) {
   let yaw = 0;
   let pitch = 0;
+  let facteur = 1; // 1 = normal ; plus petit en visée (le zoom ralentit la souris)
 
   camera.rotation.order = 'YXZ'; // d'abord tourner autour de Y, puis monter/descendre
   apply();
@@ -21,8 +22,8 @@ export function createLook(camera, canvas) {
 
   document.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement !== canvas) return;
-    yaw -= e.movementX * SENSIBILITE;
-    pitch -= e.movementY * SENSIBILITE;
+    yaw -= e.movementX * SENSIBILITE * facteur;
+    pitch -= e.movementY * SENSIBILITE * facteur;
     pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch));
     apply();
   });
@@ -31,5 +32,6 @@ export function createLook(camera, canvas) {
     isLocked: () => document.pointerLockElement === canvas,
     getYaw: () => yaw,
     getPitch: () => pitch,
+    setFacteur: (f) => { facteur = f; },
   };
 }
