@@ -30,6 +30,12 @@ export const ARMES = [
     recul: 1,             // force de l'animation de recul
     modeleId: 'cz_scorpion_evo',
     fovVisee: 58,         // zoom en visée (clic droit) : plus petit = plus de zoom
+    // Dispersion (en radians, 0,01 ≈ 0,6°) : `dispersion` = écart de base ; chaque tir ouvre le cône de
+    // `dispersionParTir`, jusqu'à `dispersionMax` ; il se referme de `dispersionRetour` par seconde.
+    dispersion: 0.002,
+    dispersionParTir: 0.03,
+    dispersionMax: 0.04,
+    dispersionRetour: 0.08,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.03, -0.47],
     creerModele: () =>
@@ -49,6 +55,10 @@ export const ARMES = [
     recul: 0.5,
     modeleId: 'acr_rifle',
     fovVisee: 45,
+    dispersion: 0.003,
+    dispersionParTir: 0.008,  // l'ouverture gagnée par tir doit dépasser dispersionRetour × délai entre deux tirs
+    dispersionMax: 0.05,
+    dispersionRetour: 0.05,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.04, -0.745],
     creerModele: () =>
@@ -70,6 +80,10 @@ export const ARMES = [
     recul: 0.4,
     modeleId: 'sig_sauer_mpx',
     fovVisee: 55,
+    dispersion: 0.004,
+    dispersionParTir: 0.006,
+    dispersionMax: 0.045,
+    dispersionRetour: 0.05,
     position: [0.2, -0.2, -0.6],
     bouche: [0, 0.03, -0.6],
     creerModele: () =>

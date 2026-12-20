@@ -18,6 +18,7 @@ export function createHud(game) {
   ];
   racine.append(...viseur);
   let derniereVisee = null;
+  let derniereDispersion = null;
 
   // --- Barre de vie (en bas à gauche) ---
   const blocVie = document.createElement('div');
@@ -140,6 +141,14 @@ export function createHud(game) {
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
+      // La croix s'écarte quand le tir est moins précis (rafale, fusil à pompe)
+      if (etat.dispersion !== undefined) {
+        const echelle = (1 + Math.min(etat.dispersion, 0.08) * 25).toFixed(2);
+        if (echelle !== derniereDispersion) {
+          derniereDispersion = echelle;
+          for (const b of viseur) b.style.transform = 'translate(-50%,-50%) scale(' + echelle + ')';
+        }
+      }
       // En visée, la croix s'estompe (le tir part toujours du centre de l'écran)
       if (etat.visee !== undefined && etat.visee !== derniereVisee) {
         derniereVisee = etat.visee;

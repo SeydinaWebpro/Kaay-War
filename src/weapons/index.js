@@ -48,7 +48,7 @@ export function createWeapons(game, options = {}) {
       flash
     );
     game.camera.add(modele);
-    return { def, modele, flash, base, chargeur, reserve };
+    return { def, modele, flash, base, chargeur, reserve, ouverture: 0 }; // ouverture : dispersion gagnée en tirant (radians)
   }
 
   // Les deux places d'armes. Les deux sont toujours remplies.
@@ -216,7 +216,7 @@ export function createWeapons(game, options = {}) {
     a.flash.visible = true;
     // Un tir = un ou plusieurs rayons (plombs). En visée, la dispersion est deux fois plus serrée.
     const plombs = a.def.plombs ?? 1;
-    const dispersion = (a.def.dispersion ?? 0) * (1 - 0.5 * niveauVisee);
+    const dispersion = dispersionActuelle(a);
     const degatsParEnnemi = new Map(); // un ennemi touché par plusieurs plombs ne reçoit qu'un seul coup
     for (let i = 0; i < plombs; i++) {
       const impact = tirer(game, PORTEE, dispersion);
@@ -226,10 +226,19 @@ export function createWeapons(game, options = {}) {
         degatsParEnnemi.set(impact.enemy, (degatsParEnnemi.get(impact.enemy) ?? 0) + a.def.degats);
       }
     }
+    // Le cône s'ouvre à chaque tir (il se referme tout seul quand on arrête de tirer)
+    if (a.def.dispersionParTir) {
+      a.ouverture = Math.min(a.def.dispersionMax ?? Infinity, a.ouverture + a.def.dispersionParTir);
+    }
     for (const [ennemi, degats] of degatsParEnnemi) {
       ennemi.takeDamage(degats, { source: 'player' });
       options.onHit?.(ennemi, !ennemi.alive);
     }
+  }
+
+  // Écart maximum du prochain tir (radians) : base + ouverture due aux tirs précédents, deux fois plus serré en visée.
+  function dispersionActuelle(a) {
+    return ((a.def.dispersion ?? 0) + a.ouverture) * (1 - 0.5 * niveauVisee);
   }
 
   return {
@@ -248,6 +257,7 @@ export function createWeapons(game, options = {}) {
         if (armes[i].def === def) {
           armes[i].chargeur = def.tailleChargeur;
           armes[i].reserve = def.reserveDepart;
+          armes[i].ouverture = 0;
         } else {
           remplacerPlace(i, def, def.tailleChargeur, def.reserveDepart);
         }
@@ -276,12 +286,17 @@ export function createWeapons(game, options = {}) {
       reserve: arme().reserve,
       rechargement: recharge > 0,
       visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
+      dispersion: dispersionActuelle(arme()), // écart du prochain tir en radians (le viseur s'ouvre avec)
       invite,          // ex. « E : ramasser Fusil à pompe » (vide si rien à portée)
     }),
 
     update(dt) {
       delai = Math.max(0, delai - dt);
       const a = arme();
+      // Les cônes de dispersion se referment peu à peu
+      for (const x of armes) {
+        if (x.ouverture > 0) x.ouverture = Math.max(0, x.ouverture - (x.def.dispersionRetour ?? 0) * dt);
+      }
 
       if (recharge > 0) {
         recharge -= dt;
