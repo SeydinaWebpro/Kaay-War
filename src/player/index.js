@@ -1,9 +1,10 @@
-// Joueur (Claude A). Étape 15 : trousses de soins (en plus de l'écran de mort et de « Entrée pour rejouer »).
+// Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
 import { createHud } from '../hud/index.js';
 import { createSoins } from './soins.js';
+import { createMunitions } from './munitions.js';
 
 const HAUTEUR_YEUX = 1.7;
 const VIE_MAX = 100;
@@ -21,7 +22,8 @@ export function createPlayer(game) {
   });
 
   const baseFov = game.camera.fov; // champ de vision normal
-  const soins = createSoins(game); // trousses de soins posées dans l'arène
+  const soins = createSoins(game); // trousses de soins posées dans la ville
+  const munitions = createMunitions(game); // caisses de munitions posées dans la ville
 
   let depuisMort = 0;        // secondes écoulées depuis la mort
   let consigneAffichee = false;
@@ -60,6 +62,7 @@ export function createPlayer(game) {
       weapons.reset();
       weapons.setActif(true);
       soins.reset();
+      munitions.reset();
       hud.ecranMort(false);
     },
 
@@ -95,6 +98,11 @@ export function createPlayer(game) {
       if (soin > 0) {
         this.heal(soin);
         hud.flashSoin();
+      }
+      // Caisses de munitions : on les ramasse en marchant dessus, si une arme n'a pas sa réserve pleine
+      if (munitions.update(dt, pos.x, pos.z, !this.dead && weapons.peutRecevoirMunitions())) {
+        weapons.ajouterMunitions();
+        hud.flashMunitions();
       }
       hud.update({ vie: this.health, ...weapons.getState() });
     },

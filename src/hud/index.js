@@ -82,6 +82,15 @@ export function createHud(game) {
     pulse(flashVert, 0.8, 0.6);
   }
 
+  // Flash jaune sur les bords de l'écran quand on ramasse une caisse de munitions
+  const flashJaune = document.createElement('div');
+  flashJaune.style.cssText =
+    'position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 140px 50px rgba(240,200,40,0.55);';
+  racine.prepend(flashJaune);
+  function flashMunitions() {
+    pulse(flashJaune, 0.8, 0.6);
+  }
+
   function marqueurTouche(mort) {
     for (const d of diagonales) d.style.background = mort ? '#ff4444' : '#fff';
     pulse(marqueur, 1, 0.2);
@@ -137,6 +146,7 @@ export function createHud(game) {
   return {
     flashDegats,
     flashSoin, // petit flash vert quand on est soigné
+    flashMunitions, // petit flash jaune quand on prend des munitions
     ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
