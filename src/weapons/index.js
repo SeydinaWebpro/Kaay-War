@@ -214,12 +214,21 @@ export function createWeapons(game, options = {}) {
     flashRestant = DUREE_FLASH;
     a.flash.scale.setScalar(0.7 + Math.random() * 0.8);
     a.flash.visible = true;
-    const impact = tirer(game, PORTEE);
-    if (!impact) return;
-    marquerImpact(impact.point);
-    if (impact.enemy) {
-      impact.enemy.takeDamage(a.def.degats, { source: 'player' });
-      options.onHit?.(impact.enemy, !impact.enemy.alive);
+    // Un tir = un ou plusieurs rayons (plombs). En visée, la dispersion est deux fois plus serrée.
+    const plombs = a.def.plombs ?? 1;
+    const dispersion = (a.def.dispersion ?? 0) * (1 - 0.5 * niveauVisee);
+    const degatsParEnnemi = new Map(); // un ennemi touché par plusieurs plombs ne reçoit qu'un seul coup
+    for (let i = 0; i < plombs; i++) {
+      const impact = tirer(game, PORTEE, dispersion);
+      if (!impact) continue;
+      marquerImpact(impact.point);
+      if (impact.enemy) {
+        degatsParEnnemi.set(impact.enemy, (degatsParEnnemi.get(impact.enemy) ?? 0) + a.def.degats);
+      }
+    }
+    for (const [ennemi, degats] of degatsParEnnemi) {
+      ennemi.takeDamage(degats, { source: 'player' });
+      options.onHit?.(ennemi, !ennemi.alive);
     }
   }
 

@@ -81,7 +81,9 @@ export const ARMES = [
   },
   {
     nom: 'Fusil à pompe',
-    degats: 60,           // un seul gros tir (pas de plomb multiples pour l'instant)
+    degats: 14,           // par plomb : 8 plombs = 112 à bout portant (un bot a 100 de vie)
+    plombs: 8,            // nombre de plombs par tir (absent = 1 seule balle)
+    dispersion: 0.06,     // écart maximum des plombs autour du viseur, en radians (≈ 3,4°)
     delai: 0.9,
     automatique: false,
     tailleChargeur: 6,
