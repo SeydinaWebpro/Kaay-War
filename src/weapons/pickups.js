@@ -1,0 +1,75 @@
+// Armes posées au sol, à ramasser avec E (Claude A).
+// Chaque arme posée garde ses munitions (chargeur et réserve). Elle tourne lentement et flotte un peu.
+import { ARMES } from './definitions.js';
+import { creerVisuel } from './visuel.js';
+
+const DISTANCE_RAMASSAGE = 2.2; // mètres (à plat, vu de dessus)
+const HAUTEUR = 0.9;            // hauteur de l'arme au-dessus du sol
+
+const parNom = (nom) => ARMES.find((a) => a.nom === nom);
+
+// Où poser les armes au début d'une partie : [nom de l'arme, x, z]
+// (à l'écart des caisses de l'arène et des armes d'exposition de B, qui sont en z = 4)
+const DEPART = [
+  ['Mitraillette', 2.5, 8],
+  ['Fusil à pompe', -2.5, 8],
+  ['Mitraillette', -15, 22],
+  ['Fusil à pompe', 15, 22],
+];
+
+export function createPickups(game) {
+  const items = [];
+  let temps = 0;
+
+  function poser(def, chargeur, reserve, x, z) {
+    const objet = creerVisuel(def);
+    objet.position.set(x, HAUTEUR, z);
+    game.scene.add(objet);
+    const item = { def, chargeur, reserve, objet, x, z, phase: Math.random() * Math.PI * 2 };
+    items.push(item);
+    return item;
+  }
+
+  function retirer(item) {
+    const i = items.indexOf(item);
+    if (i < 0) return;
+    items.splice(i, 1);
+    game.scene.remove(item.objet);
+  }
+
+  // Remet les armes de départ, avec munitions pleines (réapparition du joueur).
+  function reset() {
+    for (const item of [...items]) retirer(item);
+    for (const [nom, x, z] of DEPART) {
+      const def = parNom(nom);
+      if (def) poser(def, def.tailleChargeur, def.reserveDepart, x, z);
+    }
+  }
+  reset();
+
+  return {
+    poser,
+    retirer,
+    reset,
+    // L'arme posée la plus proche de (x, z), à portée de main, ou null.
+    plusProche(x, z) {
+      let meilleure = null;
+      let meilleureDistance = DISTANCE_RAMASSAGE;
+      for (const item of items) {
+        const d = Math.hypot(item.x - x, item.z - z);
+        if (d <= meilleureDistance) {
+          meilleure = item;
+          meilleureDistance = d;
+        }
+      }
+      return meilleure;
+    },
+    update(dt) {
+      temps += dt;
+      for (const item of items) {
+        item.objet.rotation.y += dt * 1.2;
+        item.objet.position.y = HAUTEUR + Math.sin(temps * 2 + item.phase) * 0.05;
+      }
+    },
+  };
+}

@@ -1,5 +1,10 @@
 // Les armes du jeu. Pour en ajouter une : ajouter un bloc dans ARMES.
-// Les modèles sont de simples boîtes pour l'instant (à remplacer plus tard par des modèles OBJ).
+// Chaque arme a un vrai modèle 3D (`modeleId`, voir src/world/catalog.js) et une forme en boîtes
+// (`creerModele`) qui sert de repli quand le fichier du modèle est absent (autre PC, site publié).
+//   position : où l'arme se place devant la caméra [droite, haut, devant (négatif = devant)], en mètres.
+//              À ajuster à l'œil : par ex. y plus petit = l'arme descend, z plus petit = elle s'éloigne.
+//   bouche   : bout du canon de la forme en boîtes (pour le flash de tir). Avec un vrai modèle,
+//              le flash utilise la bouche du canon donnée par le catalogue de B.
 import * as THREE from 'three';
 
 function modele(couleur, parties) {
@@ -23,6 +28,9 @@ export const ARMES = [
     reserveDepart: 36,
     dureeRecharge: 1.5,   // secondes
     recul: 1,             // force de l'animation de recul
+    modeleId: 'cz_scorpion_evo',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.03, -0.47],
     creerModele: () =>
       modele(0x333333, [
         [0.08, 0.12, 0.35, 0, 0, 0],       // corps
@@ -38,6 +46,9 @@ export const ARMES = [
     reserveDepart: 90,
     dureeRecharge: 2,
     recul: 0.5,
+    modeleId: 'acr_rifle',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.04, -0.745],
     creerModele: () =>
       modele(0x3a4a5a, [
         [0.08, 0.14, 0.6, 0, 0, 0],        // corps
@@ -45,4 +56,46 @@ export const ARMES = [
         [0.05, 0.14, 0.08, 0, -0.12, 0.05],// chargeur
       ]),
   },
+  // --- Armes à ramasser dans l'arène (voir pickups.js) ---
+  {
+    nom: 'Mitraillette',
+    degats: 14,
+    delai: 0.07,
+    automatique: true,
+    tailleChargeur: 32,
+    reserveDepart: 96,
+    dureeRecharge: 1.8,
+    recul: 0.4,
+    modeleId: 'sig_sauer_mpx',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.03, -0.6],
+    creerModele: () =>
+      modele(0x2d3a2d, [
+        [0.07, 0.13, 0.5, 0, 0, 0],         // corps
+        [0.04, 0.04, 0.35, 0, 0.03, -0.4],  // canon
+        [0.05, 0.16, 0.07, 0, -0.13, 0.05], // chargeur
+      ]),
+  },
+  {
+    nom: 'Fusil à pompe',
+    degats: 60,           // un seul gros tir (pas de plomb multiples pour l'instant)
+    delai: 0.9,
+    automatique: false,
+    tailleChargeur: 6,
+    reserveDepart: 24,
+    dureeRecharge: 2.5,
+    recul: 2,
+    modeleId: 'zombie_shotgun',
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.04, -0.7],
+    creerModele: () =>
+      modele(0x6a4a2a, [
+        [0.08, 0.12, 0.55, 0, 0, 0],        // corps
+        [0.05, 0.05, 0.5, 0, 0.04, -0.45],  // canon
+      ]),
+  },
 ];
+
+// Les armes avec lesquelles on commence (et on réapparaît), une par place : touches 1 et 2.
+// On porte 2 armes au maximum ; les autres se ramassent.
+export const ARMES_DEPART = [ARMES[0], ARMES[1]];

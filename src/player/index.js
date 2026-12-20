@@ -1,10 +1,13 @@
-// Joueur (Claude A). Étape 10 : mort et réapparition.
+// Joueur (Claude A). Étape 15 : trousses de soins (en plus de l'écran de mort et de « Entrée pour rejouer »).
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
 import { createHud } from '../hud/index.js';
+import { createSoins } from './soins.js';
 
 const HAUTEUR_YEUX = 1.7;
+const VIE_MAX = 100;
+const DELAI_REJOUER = 1.5; // secondes après la mort avant de pouvoir rejouer (évite un appui par accident)
 
 export function createPlayer(game) {
   const spawn = game.world.spawnPoints[0] ?? new game.THREE.Vector3(0, 0, 0);
@@ -16,6 +19,11 @@ export function createPlayer(game) {
   const weapons = createWeapons(game, {
     onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
   });
+
+  const soins = createSoins(game); // trousses de soins posées dans l'arène
+
+  let depuisMort = 0;        // secondes écoulées depuis la mort
+  let consigneAffichee = false;
 
   const player = {
     health: 100,
@@ -34,6 +42,9 @@ export function createPlayer(game) {
       if (this.health === 0) {
         movement.setDead(true);
         weapons.setActif(false);
+        depuisMort = 0;
+        consigneAffichee = false;
+        hud.ecranMort(true); // « Tu es mort » ; la consigne arrive après un court délai
         game.events.emit('player:died', {});
       }
     },
@@ -43,17 +54,53 @@ export function createPlayer(game) {
     respawn(point) {
       const points = game.world.spawnPoints;
       const p = point ?? points[Math.floor(Math.random() * points.length)] ?? spawn;
-      this.health = 100;
+      this.health = VIE_MAX;
       movement.reset(p.x, p.y, p.z);
       weapons.reset();
       weapons.setActif(true);
+      soins.reset();
+      hud.ecranMort(false);
+    },
+
+    // Rend de la vie (sans dépasser le maximum).
+    heal(amount) {
+      if (this.dead) return;
+      this.health = Math.min(VIE_MAX, this.health + amount);
+    },
+
+    // Le joueur choisit de rejouer : il réapparaît et on prévient les autres (événement 'game:reset').
+    rejouer() {
+      this.respawn();
+      game.events.emit('game:reset', {});
     },
 
     update(dt) {
+      if (this.dead) {
+        depuisMort += dt;
+        if (!consigneAffichee && depuisMort >= DELAI_REJOUER) {
+          consigneAffichee = true;
+          hud.ecranMort(true, 'Appuie sur Entrée pour rejouer');
+        }
+      }
       movement.update(dt);
       weapons.update(dt);
+      // Trousses de soins : on les ramasse en marchant dessus, si on a perdu de la vie
+      const pos = game.camera.position;
+      const soin = soins.update(dt, pos.x, pos.z, !this.dead && this.health < VIE_MAX);
+      if (soin > 0) {
+        this.heal(soin);
+        hud.flashSoin();
+      }
       hud.update({ vie: this.health, ...weapons.getState() });
     },
   };
+
+  // Entrée (ou Entrée du pavé numérique) : rejouer, une fois le délai passé.
+  document.addEventListener('keydown', (e) => {
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && player.dead && depuisMort >= DELAI_REJOUER) {
+      player.rejouer();
+    }
+  });
+
   return player;
 }

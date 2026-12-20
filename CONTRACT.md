@@ -50,10 +50,14 @@ Chaque partie expose une fonction dans son `index.js`.
 {
   colliders: [THREE.Box3, ...],      // boîtes de collision (murs, caisses, sol)
   spawnPoints: [THREE.Vector3, ...], // points d'apparition (au sol)
+  resolveMove(position, radius, footY), // repousse position {x, z} hors des obstacles (modifiée sur place), le joueur glisse le long des murs
+  groundHeightAt(x, z, footY),          // hauteur du sol : 0, ou un plancher / une marche à portée des pieds (0,95 m)
   update(dt) {},
 }
 ```
 B ajoute lui-même ses objets à `game.scene`.
+Pour le déplacement, le joueur (A) utilise `resolveMove` (rayon 0,3) et `groundHeightAt` ; s'ils n'existent pas,
+il se rabat sur les boîtes de `colliders`.
 Unités : 1 unité Three.js = 1 mètre. Sol à y = 0.
 
 ### C — `src/enemies/index.js` : `createEnemies(game)`
@@ -79,12 +83,16 @@ Quand un ennemi meurt, C émet `enemy:killed`.
 ```js
 {
   health,                 // 0 à 100
+  dead,                   // true quand health = 0
   getPosition(),          // THREE.Vector3 (position des pieds ou de la caméra)
   takeDamage(amount),     // appelée par les ennemis de C
+  heal(amount),           // rend de la vie (sans dépasser 100)
+  respawn(point?),        // vie et munitions pleines, aux pieds de `point` (sinon un point d'apparition du monde)
+  rejouer(),              // respawn() puis émet `game:reset` (appelée quand le joueur appuie sur Entrée après sa mort)
   update(dt) {},
 }
 ```
-Quand le joueur meurt, A émet `player:died`.
+Quand le joueur meurt, A émet `player:died`. Il affiche alors « Tu es mort » ; Entrée (après 1,5 s) appelle `rejouer()`.
 
 ## 4. Les menus et modes (C)
 
@@ -101,6 +109,7 @@ Si C a besoin que le joueur ou le monde se remette à zéro, C le demande
 |---|---|---|
 | `player:damaged` | A | `{ amount, health }` |
 | `player:died` | A | `{}` |
+| `game:reset` | A | `{}` — le joueur choisit de rejouer après sa mort : C retire les bots et remet les vagues à zéro |
 | `enemy:killed` | C | `{ enemy }` |
 
 Pour ajouter un événement : l'ajouter à ce tableau (via l'utilisateur).
@@ -111,8 +120,3 @@ Pour ajouter un événement : l'ajouter à ce tableau (via l'utilisateur).
 - Étapes petites ; un commit Git après chaque étape validée.
 - Pas de fonctionnalité en avance sur le plan.
 - Les fichiers `index.js` marqués PLACEHOLDER sont remplacés par leur propriétaire.
-Le monde (B) fournit en plus :
-- world.resolveMove(position, radius, footY) : repousse position {x, z} hors des murs (glisse le long).
-- world.groundHeightAt(x, z, footY) : hauteur du sol, planchers et marches compris (montée automatique jusqu'à 0,95 m).
-- src/world/models.js : loadModel(id) charge un modèle du catalogue (public/models/CATALOGUE.md). Un appel par exemplaire.
-Les modèles sont dans public/models/private/ (absents de GitHub) : ils n'existent que sur le PC de l'utilisateur.

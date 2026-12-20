@@ -1,11 +1,18 @@
-// Armes (Claude A). Étape 10 (mort et réapparition) : deux armes (voir definitions.js), changement avec 1 et 2, liste donnée à l'interface.
+// Armes (Claude A). Étape 13 : on porte 2 armes au maximum (touches 1 et 2) ; les autres se ramassent avec E.
+// Ramasser une arme remplace celle qu'on tient en main, qui tombe par terre avec ses munitions.
 import * as THREE from 'three';
 import { tirer } from './hitscan.js';
-import { ARMES } from './definitions.js';
+import { ARMES_DEPART } from './definitions.js';
+import { creerVisuel } from './visuel.js';
+import { createPickups } from './pickups.js';
 
 const PORTEE = 100;        // mètres
 const DUREE_IMPACT = 0.3;  // secondes
 const DELAI_CHANGEMENT = 0.25; // temps avant de pouvoir tirer après un changement d'arme
+const DUREE_FLASH = 0.05;  // secondes d'affichage du flash à la bouche du canon
+const POSITION_BOITE = [0.22, -0.2, -0.5]; // où se place la forme en boîtes (repli)
+const POSITION_MODELE = [0.2, -0.2, -0.6]; // où se place un vrai modèle (sauf `position` dans la définition)
+const DISTANCE_LACHER = 1;  // l'arme lâchée tombe à 1 m devant le joueur
 
 // options.onHit(ennemi, estMort) est appelée à chaque ennemi touché (pour le marqueur de touche).
 export function createWeapons(game, options = {}) {
@@ -14,18 +21,58 @@ export function createWeapons(game, options = {}) {
   // La caméra doit être dans la scène pour que l'arme (qui lui est attachée) s'affiche.
   if (!game.camera.parent) game.scene.add(game.camera);
 
-  // --- Les armes : un modèle et des munitions chacune ---
-  const BASE = new THREE.Vector3(0.22, -0.2, -0.5);
-  const armes = ARMES.map((def) => {
-    const modele = def.creerModele();
-    modele.position.copy(BASE);
-    modele.visible = false;
-    game.camera.add(modele);
-    return { def, modele, chargeur: def.tailleChargeur, reserve: def.reserveDepart };
+  // --- Flash de tir : une petite boule lumineuse, partagée par toutes les armes ---
+  const geoFlash = new THREE.SphereGeometry(0.035, 8, 8);
+  const matFlash = new THREE.MeshBasicMaterial({
+    color: 0xffd070, transparent: true, opacity: 0.9, depthWrite: false,
   });
-  const noms = armes.map((a) => a.def.nom);
+
+  // Fabrique une arme en main : un support attaché à la caméra (qu'on montre, cache et fait reculer)
+  // contenant l'apparence de l'arme et son flash, plus ses munitions.
+  function creerArme(def, chargeur = def.tailleChargeur, reserve = def.reserveDepart) {
+    const modele = new THREE.Group();
+    const base = new THREE.Vector3(...POSITION_BOITE);
+    modele.position.copy(base);
+    modele.visible = false;
+    const flash = new THREE.Mesh(geoFlash, matFlash);
+    flash.position.set(...def.bouche);
+    flash.visible = false;
+    // Quand le vrai modèle est chargé : on le place devant la caméra et le flash va à sa bouche de canon.
+    modele.add(
+      creerVisuel(def, (reel, bouche) => {
+        base.set(...(def.position ?? POSITION_MODELE));
+        if (bouche) flash.position.set(bouche[0], bouche[1], bouche[2] - 0.02);
+      }),
+      flash
+    );
+    game.camera.add(modele);
+    return { def, modele, flash, base, chargeur, reserve };
+  }
+
+  // Les deux places d'armes. Les deux sont toujours remplies.
+  const armes = ARMES_DEPART.map((def) => creerArme(def));
   let courante = 0;
   armes[courante].modele.visible = true;
+
+  // Remplace l'arme de la place `i` par `def` (avec ses munitions) et renvoie l'ancienne arme.
+  function remplacerPlace(i, def, chargeur, reserve) {
+    const ancienne = armes[i];
+    game.camera.remove(ancienne.modele);
+    const nouvelle = creerArme(def, chargeur, reserve);
+    nouvelle.modele.visible = i === courante;
+    armes[i] = nouvelle;
+    if (i === courante) {
+      recharge = 0; // un rechargement en cours est annulé
+      delai = DELAI_CHANGEMENT;
+      recul = 0;
+      cacherFlash();
+    }
+    return ancienne;
+  }
+
+  // --- Armes posées au sol ---
+  const pickups = createPickups(game);
+  let invite = ''; // message affiché à l'écran quand une arme est à portée
 
   // --- Petites boules jaunes pour voir où le tir arrive ---
   const impacts = [];
@@ -43,6 +90,7 @@ export function createWeapons(game, options = {}) {
   let clic = false;    // un clic vient d'être fait (pour les armes à un tir par clic)
   let delai = 0;
   let recul = 0;       // 1 juste après un tir, redescend vers 0
+  let flashRestant = 0; // temps restant d'affichage du flash de tir
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
   let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
@@ -70,6 +118,43 @@ export function createWeapons(game, options = {}) {
     recharge = 0; // changer d'arme annule un rechargement en cours
     delai = DELAI_CHANGEMENT;
     recul = 0;
+    cacherFlash();
+  }
+
+  function cacherFlash() {
+    flashRestant = 0;
+    for (const a of armes) a.flash.visible = false;
+  }
+
+  // Où tombe l'arme lâchée : 1 m devant le joueur, sauf si c'est dans un mur (alors à ses pieds).
+  const direction = new THREE.Vector3();
+  function pointDeLacher() {
+    const p = game.camera.position;
+    game.camera.getWorldDirection(direction);
+    const longueur = Math.hypot(direction.x, direction.z) || 1;
+    const x = p.x + (direction.x / longueur) * DISTANCE_LACHER;
+    const z = p.z + (direction.z / longueur) * DISTANCE_LACHER;
+    const test = new THREE.Vector3(x, 0.5, z);
+    const dansUnMur = game.world.colliders.some((b) => b.containsPoint(test));
+    return dansUnMur ? { x: p.x, z: p.z } : { x, z };
+  }
+
+  // E : ramasse l'arme posée la plus proche.
+  //  - même arme que l'une des nôtres : on prend seulement ses munitions ;
+  //  - sinon : elle remplace l'arme en main, qui tombe par terre avec ses munitions.
+  function ramasser() {
+    const item = pickups.plusProche(game.camera.position.x, game.camera.position.z);
+    if (!item) return;
+    const possedee = armes.find((a) => a.def === item.def);
+    if (possedee) {
+      possedee.reserve += item.chargeur + item.reserve;
+      pickups.retirer(item);
+      return;
+    }
+    const ancienne = remplacerPlace(courante, item.def, item.chargeur, item.reserve);
+    pickups.retirer(item);
+    const { x, z } = pointDeLacher();
+    pickups.poser(ancienne.def, ancienne.chargeur, ancienne.reserve, x, z);
   }
 
   // Le clic qui capture la souris ne tire pas : à ce moment elle n'est pas encore capturée.
@@ -85,6 +170,7 @@ export function createWeapons(game, options = {}) {
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
     if (e.code === 'KeyR') demarrerRecharge();
+    if (e.code === 'KeyE') ramasser();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
     const m = /^Digit(\d)$/.exec(e.code);
     if (m) changerArme(Number(m[1]) - 1);
@@ -98,6 +184,10 @@ export function createWeapons(game, options = {}) {
     a.chargeur -= 1;
     delai = a.def.delai;
     recul = 1;
+    // Flash à la bouche du canon : taille un peu différente à chaque tir
+    flashRestant = DUREE_FLASH;
+    a.flash.scale.setScalar(0.7 + Math.random() * 0.8);
+    a.flash.visible = true;
     const impact = tirer(game, PORTEE);
     if (!impact) return;
     marquerImpact(impact.point);
@@ -116,15 +206,22 @@ export function createWeapons(game, options = {}) {
         recharge = 0;
       }
     },
-    // Munitions pleines et pistolet en main (réapparition).
+    // Réapparition : armes de départ avec munitions pleines, arme 1 en main, armes du sol remises en place.
     reset() {
-      for (const a of armes) {
-        a.chargeur = a.def.tailleChargeur;
-        a.reserve = a.def.reserveDepart;
-      }
+      ARMES_DEPART.forEach((def, i) => {
+        if (armes[i].def === def) {
+          armes[i].chargeur = def.tailleChargeur;
+          armes[i].reserve = def.reserveDepart;
+        } else {
+          remplacerPlace(i, def, def.tailleChargeur, def.reserveDepart);
+        }
+      });
       armes[courante].modele.visible = false;
       courante = 0;
       armes[courante].modele.visible = true;
+      pickups.reset();
+      invite = '';
+      cacherFlash();
       recharge = 0;
       delai = 0;
       recul = 0;
@@ -133,12 +230,13 @@ export function createWeapons(game, options = {}) {
     },
 
     getState: () => ({
-      noms,            // noms de toutes les armes (pour la barre d'armes)
+      noms: armes.map((a) => a.def.nom), // noms des 2 armes portées (pour la barre d'armes)
       index: courante, // numéro de l'arme en main (0 = première)
       nom: arme().def.nom,
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,
+      invite,          // ex. « E : ramasser Fusil à pompe » (vide si rien à portée)
     }),
 
     update(dt) {
@@ -160,9 +258,22 @@ export function createWeapons(game, options = {}) {
       }
       clic = false; // un clic ne compte que pour l'image où il a lieu
 
+      // Armes au sol : elles tournent ; si l'une est à portée, on l'indique à l'écran
+      pickups.update(dt);
+      const proche = actif ? pickups.plusProche(game.camera.position.x, game.camera.position.z) : null;
+      if (!proche) invite = '';
+      else if (armes.some((x) => x.def === proche.def)) invite = 'E : prendre les munitions (' + proche.def.nom + ')';
+      else invite = 'E : ramasser ' + proche.def.nom;
+
+      // Le flash s'éteint très vite
+      if (flashRestant > 0) {
+        flashRestant -= dt;
+        if (flashRestant <= 0) a.flash.visible = false;
+      }
+
       // Petit mouvement de recul de l'arme
       recul = Math.max(0, recul - dt * 8);
-      a.modele.position.set(BASE.x, BASE.y, BASE.z + recul * 0.08 * a.def.recul);
+      a.modele.position.set(a.base.x, a.base.y, a.base.z + recul * 0.08 * a.def.recul);
       a.modele.rotation.x = recul * 0.15 * a.def.recul;
 
       // Les impacts disparaissent vite
