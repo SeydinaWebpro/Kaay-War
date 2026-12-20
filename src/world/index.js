@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import { createCollision } from './collision.js';
 import { createArena } from './arena.js';
+import { createCity } from './city.js';
 import { loadVillage } from './village.js';
 import { loadMioraCharacter } from './characters/miora.js';
 import { createShowroom } from './showroom.js';
 
-// Interrupteurs (true / false) :
-const AFFICHER_VILLAGE = true;     // village d'essai (fichiers dans public/models/private/village/)
+// Interrupteurs :
+const CARTE = 'ville';             // 'ville' (ville moderne, rues, immeubles, véhicules) ou 'arene' (arène simple d'avant)
+const AFFICHER_VILLAGE = true;     // seulement dans la carte 'arene' (village d'essai, fichiers dans public/models/private/village/)
 const EXPOSITION = true;           // armes, personnages, véhicules et entrepôt convertis, placés dans l'arène pour les voir
 const PERSONNAGE_DEMO = true;      // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
 
@@ -16,8 +18,13 @@ export function createWorld(game) {
   const colliders = []; // THREE.Box3 : arrêtent les balles et la vue des bots
   const collision = createCollision();
 
-  createArena(game, colliders, collision);
-  if (AFFICHER_VILLAGE) loadVillage(game, colliders, collision); // arrive un peu plus tard, si ses fichiers sont présents
+  let spawnPoints = [new THREE.Vector3(0, 0, 8)]; // le premier est celui du joueur
+  if (CARTE === 'ville') {
+    spawnPoints = createCity(game, colliders, collision).spawnPoints;
+  } else {
+    createArena(game, colliders, collision);
+    if (AFFICHER_VILLAGE) loadVillage(game, colliders, collision); // arrive un peu plus tard, si ses fichiers sont présents
+  }
 
   // Personnage de démonstration : il marche en cercle (rayon 3 m) autour du point (5, 0, 5)
   let demo = null;
@@ -32,11 +39,11 @@ export function createWorld(game) {
   }
 
   // Les modèles convertis (public/models/private/, catalogue : public/models/CATALOGUE.md)
-  const showroom = EXPOSITION ? createShowroom(game, colliders, collision, THREE) : null;
+  const showroom = EXPOSITION && CARTE !== 'ville' ? createShowroom(game, colliders, collision, THREE) : null;
 
   return {
     colliders,
-    spawnPoints: [new THREE.Vector3(0, 0, 8)], // le premier est celui du joueur
+    spawnPoints, // le premier est celui du joueur ; les autres sont répartis sur la carte (pour les bots)
     // Repousse la position { x, z } hors des obstacles (modifiée sur place). radius : épaisseur du joueur. footY : hauteur des pieds.
     resolveMove: (position, radius, footY = 0) => collision.resolveMove(position, radius, footY),
     // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.

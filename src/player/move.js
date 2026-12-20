@@ -1,4 +1,4 @@
-// Déplacement : Z Q S D (position des touches, AZERTY), Espace = saut, C = accroupi.
+// Déplacement : Z Q S D (position des touches, AZERTY), Espace = saut, C = accroupi, Maj = courir.
 //
 // Collisions, deux modes :
 // - Monde complet (B fournit world.resolveMove et world.groundHeightAt) : les murs fins, les
@@ -12,6 +12,7 @@
 // Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
 // balles) ne servent PAS au déplacement : elles bloqueraient les portes.
 const VITESSE_MARCHE = 5;      // mètres par seconde
+const VITESSE_COURSE = 8;      // Maj enfoncée, en avançant (pas accroupi)
 const VITESSE_ACCROUPI = 2.5;
 const GRAVITE = 20;            // mètres par seconde au carré
 const VITESSE_SAUT = 7;        // donne un saut d'environ 1,2 m
@@ -31,6 +32,7 @@ const TOUCHES = {
   droite: 'KeyD',  // D
   saut: 'Space',
   accroupi: 'KeyC',
+  course: ['ShiftLeft', 'ShiftRight'], // Maj gauche ou droite
 };
 
 export function createMovement(camera, look, solY = 0, world = { colliders: [] }) {
@@ -55,7 +57,11 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     if (!look.isLocked()) enfoncees.clear();
   });
 
-  const pressee = (nom) => (enfoncees.has(TOUCHES[nom]) ? 1 : 0);
+  const pressee = (nom) => {
+    const code = TOUCHES[nom];
+    const touches = Array.isArray(code) ? code : [code];
+    return touches.some((t) => enfoncees.has(t)) ? 1 : 0;
+  };
 
   // Les fonctions de B existent-elles ? (sinon : repli sur les boîtes)
   const monde = () =>
@@ -128,7 +134,9 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
           let x = -Math.sin(yaw) * avance + Math.cos(yaw) * cote;
           let z = -Math.cos(yaw) * avance - Math.sin(yaw) * cote;
           const longueur = Math.hypot(x, z); // pas plus vite en diagonale
-          const vitesse = accroupi ? VITESSE_ACCROUPI : VITESSE_MARCHE;
+          // On court seulement en avançant (tout droit ou en diagonale avant), jamais accroupi.
+          const court = pressee('course') === 1 && avance > 0 && !accroupi;
+          const vitesse = accroupi ? VITESSE_ACCROUPI : court ? VITESSE_COURSE : VITESSE_MARCHE;
           dx = (x / longueur) * vitesse * dt;
           dz = (z / longueur) * vitesse * dt;
         }
