@@ -1,8 +1,10 @@
 // Mode de jeu "vagues" (Claude C).
 // Une vague = un groupe de bots. Quand le dernier bot meurt, on attend quelques secondes,
 // puis la vague suivante arrive avec un bot de plus. Chaque bot tué rapporte des points.
+// On gagne en venant à bout de la dernière vague (la vague 10) ; on perd si le joueur meurt.
 // Ce fichier ne connaît pas Three.js : il décide seulement QUAND faire apparaître des bots.
 
+const NB_VAGUES = 10; // on gagne quand tous les bots de cette vague sont morts
 const NB_BOTS_VAGUE_1 = 2; // nombre de bots dans la vague 1
 const BOTS_EN_PLUS_PAR_VAGUE = 1; // chaque vague a un bot de plus que la précédente
 const POINTS_PAR_BOT = 100; // points gagnés à chaque bot tué
@@ -17,6 +19,7 @@ const DELAI_ENTRE_VAGUES = 3; // secondes entre la mort du dernier bot et la vag
 export function createWaves({ events, list, spawnAt, positions }) {
   let vague = 0; // numéro de la dernière vague lancée (0 = aucune pour l'instant)
   let phase = 'pause'; // 'pause' : on attend la prochaine vague | 'en_cours' | 'fini'
+  let resultat = null; // null tant que la partie n'est pas jouée jusqu'au bout | 'victoire' | 'defaite'
   let delai = DELAI_PREMIERE_VAGUE; // secondes restantes avant la prochaine vague (en 'pause')
   let score = 0;
 
@@ -24,9 +27,12 @@ export function createWaves({ events, list, spawnAt, positions }) {
   events.on('enemy:killed', () => {
     if (phase !== 'fini') score += POINTS_PAR_BOT;
   });
-  // Le joueur est mort (événement de A) : la partie est finie, plus aucune vague.
+  // Le joueur est mort (événement de A) : c'est perdu, plus aucune vague.
+  // Si la partie était déjà finie (gagnée, ou arrêtée avec stop()), cela ne change rien.
   events.on('player:died', () => {
+    if (phase === 'fini') return;
     phase = 'fini';
+    resultat = 'defaite';
   });
 
   function nombreDeBots(numeroVague) {
@@ -51,19 +57,42 @@ export function createWaves({ events, list, spawnAt, positions }) {
         delai -= dt;
         if (delai <= 0) lancerVague();
       } else if (phase === 'en_cours' && list.length === 0) {
-        phase = 'pause';
-        delai = DELAI_ENTRE_VAGUES;
+        if (vague >= NB_VAGUES) {
+          phase = 'fini'; // la dernière vague est vaincue : gagné
+          resultat = 'victoire';
+        } else {
+          phase = 'pause';
+          delai = DELAI_ENTRE_VAGUES;
+        }
       }
     },
 
-    // Termine la partie sans attendre (servira aux menus : "quitter la partie").
+    // Termine la partie sans attendre (servira aux menus : "quitter la partie"). Ni victoire ni défaite.
     stop() {
       phase = 'fini';
     },
 
+    // Remet tout à zéro : la vague 1 arrivera dans 5 s et le score repart de 0.
+    // (Le gestionnaire des ennemis retire d'abord les bots, voir enemies/index.js.)
+    reset() {
+      vague = 0;
+      phase = 'pause';
+      resultat = null;
+      delai = DELAI_PREMIERE_VAGUE;
+      score = 0;
+    },
+
     // Ce que l'interface a besoin de savoir pour s'afficher.
     getState() {
-      return { vague, phase, restants: list.length, score, secondes: Math.ceil(Math.max(0, delai)) };
+      return {
+        vague,
+        totalVagues: NB_VAGUES,
+        phase,
+        resultat,
+        restants: list.length,
+        score,
+        secondes: Math.ceil(Math.max(0, delai)),
+      };
     },
   };
 }

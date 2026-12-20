@@ -68,6 +68,14 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     alive: true,
     health: VIE_MAX,
 
+    // Retire le bot sans le tuer : pas de points, pas d'événement enemy:killed (voir die()).
+    // Sert quand on remet la partie à zéro. Le gestionnaire (index.js) le sort de la scène lui-même.
+    retirer() {
+      if (!enemy.alive) return;
+      enemy.alive = false;
+      liberer();
+    },
+
     // Appelée par les armes de A. "info" est ignoré pour l'instant.
     takeDamage(amount, info) {
       if (!enemy.alive || !(amount > 0)) return; // déjà mort, ou dégâts invalides
@@ -299,7 +307,11 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   function die() {
     enemy.alive = false;
     onDeath(enemy); // le gestionnaire (index.js) retire le bot de la scène et prévient les autres
-    // On libère la mémoire graphique du bot.
+    liberer();
+  }
+
+  // On libère la mémoire graphique du bot (appelée une seule fois : à sa mort, ou s'il est retiré).
+  function liberer() {
     corps.geometry.dispose();
     tete.geometry.dispose();
     visiere.geometry.dispose();

@@ -1,5 +1,6 @@
 // Gestionnaire des ennemis. Respecte CONTRACT.md : createEnemies(game) renvoie { list, update }.
 // J'ajoute aussi spawn(position) et mode (les vagues) : ça n'enlève rien au contrat.
+// Il écoute aussi game:reset (le joueur rejoue) : il retire les bots et remet les vagues à zéro.
 // Le mode de jeu est lancé ici : ça évite de toucher à main.js, qui est à Claude A.
 import { createEnemy } from './enemy.js';
 import { chargerPersonnage } from './apparence.js';
@@ -61,6 +62,16 @@ export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
     positions: POSITIONS_APPARITION,
   });
 
+  // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, sans points ni
+  // enemy:killed, puis les vagues repartent de zéro (vague 1 dans 5 s, score à 0).
+  game.events.on('game:reset', () => {
+    for (const enemy of list.splice(0)) {
+      game.scene.remove(enemy.object3D);
+      enemy.retirer();
+    }
+    mode.reset();
+  });
+
   return {
     list,
     spawn,
@@ -69,7 +80,8 @@ export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
       mode.update(dt); // peut faire apparaître une vague
       // Le joueur est créé après les ennemis : on lit sa position à chaque image
       // (jamais à la création), une seule fois pour tous les bots.
-      const cible = game.player?.getPosition();
+      // Une fois la partie perdue ou gagnée, les bots ne voient plus personne : ils s'arrêtent et ne tirent plus.
+      const cible = mode.getState().resultat ? undefined : game.player?.getPosition();
       // Les obstacles viennent du monde de B (CONTRACT.md : world.colliders).
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
