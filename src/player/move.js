@@ -1,7 +1,16 @@
 // Déplacement : Z Q S D (position des touches, AZERTY), Espace = saut, C = accroupi.
-// Collisions : le joueur est une boîte (0,6 m de large) qui ne traverse pas
-// les `colliders` du monde (des THREE.Box3 fournis par B, voir CONTRACT.md).
-// Le sol y = 0 est toujours présent, même si B ne fournit pas de sol.
+//
+// Collisions, deux modes :
+// - Monde complet (B fournit world.resolveMove et world.groundHeightAt) : les murs fins, les
+//   caisses et les sols (planchers, marches) viennent de B. Le joueur glisse le long des murs.
+// - Repli (placeholder, ces fonctions n'existent pas) : le joueur est une boîte (0,6 m de large)
+//   qui ne traverse pas les `colliders` (THREE.Box3). Le sol y = 0 est toujours présent.
+//
+// Dans le monde complet, on garde l'ancien test contre les PETITES boîtes seulement (hauteur
+// < 1,5 m, ex. les murets de 1,3 m de l'arène) : resolveMove laisse passer ce qui est plus bas
+// que la marche (0,95 m) quand les pieds sont levés, donc en sautant on traverserait un muret.
+// Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
+// balles) ne servent PAS au déplacement : elles bloqueraient les portes.
 const VITESSE_MARCHE = 5;      // mètres par seconde
 const VITESSE_ACCROUPI = 2.5;
 const GRAVITE = 20;            // mètres par seconde au carré
@@ -12,6 +21,7 @@ const TAILLE_ACCROUPI = 1.2;
 const YEUX_DEBOUT = 1.7;       // hauteur des yeux au-dessus des pieds
 const YEUX_ACCROUPI = 1.1;
 const YEUX_MORT = 0.4;         // la caméra tombe près du sol
+const HAUTEUR_PETITE_BOITE = 1.5; // dans le monde complet : en dessous, la boîte bloque comme avant
 const EPS = 1e-4;
 
 const TOUCHES = {
@@ -47,6 +57,12 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
 
   const pressee = (nom) => (enfoncees.has(TOUCHES[nom]) ? 1 : 0);
 
+  // Les fonctions de B existent-elles ? (sinon : repli sur les boîtes)
+  const monde = () =>
+    typeof world.resolveMove === 'function' && typeof world.groundHeightAt === 'function';
+  // Cette boîte compte-t-elle pour le déplacement ?
+  const compte = (b, mondeComplet) => !mondeComplet || b.max.y < HAUTEUR_PETITE_BOITE;
+
   // Le joueur (boîte centrée en x,z, pieds à y, hauteur h) touche-t-il cette boîte ?
   // Se toucher juste par une face ne compte pas.
   function chevauche(b, x, y, z, h) {
@@ -63,8 +79,8 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       z + RAYON > b.min.z + EPS && z - RAYON < b.max.z - EPS
     );
   }
-  function toucheQuelqueChose(x, y, z, h) {
-    return world.colliders.some((b) => chevauche(b, x, y, z, h));
+  function toucheQuelqueChose(x, y, z, h, mondeComplet) {
+    return world.colliders.some((b) => compte(b, mondeComplet) && chevauche(b, x, y, z, h));
   }
 
   return {
@@ -88,6 +104,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     update(dt) {
       const actif = look.isLocked() && !mort;
       const colliders = world.colliders;
+      const mondeComplet = monde();
 
       // --- Accroupi : on ne se relève pas s'il y a un plafond au-dessus ---
       const veutEtreAccroupi = actif && pressee('accroupi') === 1;
@@ -96,7 +113,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       } else if (accroupi) {
         const x = camera.position.x;
         const z = camera.position.z;
-        if (!toucheQuelqueChose(x, piedsY, z, TAILLE_DEBOUT)) accroupi = false;
+        if (!toucheQuelqueChose(x, piedsY, z, TAILLE_DEBOUT, mondeComplet)) accroupi = false;
       }
       const taille = accroupi ? TAILLE_ACCROUPI : TAILLE_DEBOUT;
 
@@ -120,15 +137,24 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       let px = camera.position.x + dx;
       let pz = camera.position.z;
       for (const b of colliders) {
+        if (!compte(b, mondeComplet)) continue;
         if (chevauche(b, px, piedsY, pz, taille)) {
           px = dx > 0 ? b.min.x - RAYON - EPS : b.max.x + RAYON + EPS;
         }
       }
       pz += dz;
       for (const b of colliders) {
+        if (!compte(b, mondeComplet)) continue;
         if (chevauche(b, px, piedsY, pz, taille)) {
           pz = dz > 0 ? b.min.z - RAYON - EPS : b.max.z + RAYON + EPS;
         }
+      }
+      if (mondeComplet) {
+        // B repousse hors des murs fins, des caisses et des murs, et nous fait glisser.
+        const position = { x: px, z: pz };
+        world.resolveMove(position, RAYON, piedsY);
+        px = position.x;
+        pz = position.z;
       }
       camera.position.x = px;
       camera.position.z = pz;
@@ -142,10 +168,15 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       auSol = false;
 
       if (vitesseVerticale <= 0) {
-        // On descend : on se pose sur le sol y = 0 ou sur le dessus d'une boîte.
+        // On descend : on se pose sur le sol, un plancher / une marche, ou le dessus d'une boîte.
         let dessus = null;
-        if (nouveauY <= solY) dessus = solY;
+        // Hauteur du sol : y = 0 (solY), ou celle donnée par B (plancher, marche à portée des pieds).
+        const sol = mondeComplet
+          ? Math.max(solY, world.groundHeightAt(px, pz, piedsY))
+          : solY;
+        if (nouveauY <= sol) dessus = sol;
         for (const b of colliders) {
+          if (!compte(b, mondeComplet)) continue;
           if (
             chevaucheAPlat(b, px, pz) &&
             piedsY >= b.max.y - 1e-3 && nouveauY < b.max.y
@@ -161,6 +192,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       } else {
         // On monte : on se cogne la tête sous une boîte.
         for (const b of colliders) {
+          if (!compte(b, mondeComplet)) continue;
           if (
             chevaucheAPlat(b, px, pz) &&
             piedsY + taille <= b.min.y + 1e-3 && nouveauY + taille > b.min.y
