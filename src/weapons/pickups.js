@@ -15,6 +15,13 @@ const DEPART = [
   ['Fusil à pompe', -2.5, 8],
   ['Mitraillette', -15, 22],
   ['Fusil à pompe', 15, 22],
+  // Armes plus puissantes, loin du centre : il faut traverser la ville pour les trouver
+  ['Sniper', -54, -40],
+  ['Sniper', 50, 40],
+  ['Mitrailleuse lourde', -54, 40],
+  ['Mitrailleuse lourde', 47, -38],
+  ['Fusil d’assaut', -27, -60],
+  ['Fusil d’assaut', 28, 54],
 ];
 
 export function createPickups(game) {

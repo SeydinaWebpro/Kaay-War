@@ -17,6 +17,28 @@ export function createHud(game) {
     barre('left:50%;top:50%;width:2px;height:14px;transform:translate(-50%,-50%);'),
   ];
   racine.append(...viseur);
+
+  // --- Lunette de sniper : un cercle de vue entouré de noir, avec une fine croix et un point rouge ---
+  const lunette = document.createElement('div');
+  lunette.style.cssText =
+    'position:absolute;inset:0;opacity:0;display:none;' +
+    'background:radial-gradient(circle at 50% 50%, transparent 0, transparent 34vmin, #000 34.5vmin);';
+  const filLunette = (css) => {
+    const f = document.createElement('div');
+    f.style.cssText = 'position:absolute;background:#000;' + css;
+    return f;
+  };
+  lunette.append(
+    filLunette('left:calc(50% - 34vmin);top:calc(50% - 0.5px);width:68vmin;height:1px;'),
+    filLunette('top:calc(50% - 34vmin);left:calc(50% - 0.5px);height:68vmin;width:1px;'),
+    (() => {
+      const point = filLunette('left:calc(50% - 2px);top:calc(50% - 2px);width:4px;height:4px;border-radius:50%;');
+      point.style.background = '#e22';
+      return point;
+    })()
+  );
+  racine.append(lunette);
+  let derniereLunette = -1;
   let derniereVisee = null;
   let derniereDispersion = null;
 
@@ -160,9 +182,19 @@ export function createHud(game) {
         }
       }
       // En visée, la croix s'estompe (le tir part toujours du centre de l'écran)
-      if (etat.visee !== undefined && etat.visee !== derniereVisee) {
-        derniereVisee = etat.visee;
-        for (const b of viseur) b.style.opacity = String(1 - 0.8 * etat.visee);
+      // (avec une lunette, la croix du jeu disparaît : la lunette a la sienne)
+      const niveauLunette = etat.lunette ?? 0;
+      const cleVisee = niveauLunette > 0.05 ? -1 : etat.visee;
+      if (cleVisee !== undefined && cleVisee !== derniereVisee) {
+        derniereVisee = cleVisee;
+        for (const b of viseur) b.style.opacity = String(cleVisee < 0 ? 0 : 1 - 0.8 * cleVisee);
+      }
+      // Lunette : apparaît en fondu quand la visée est presque complète
+      const opaciteLunette = Math.max(0, Math.min(1, (niveauLunette - 0.5) / 0.4));
+      if (opaciteLunette !== derniereLunette) {
+        derniereLunette = opaciteLunette;
+        lunette.style.display = opaciteLunette > 0 ? 'block' : 'none';
+        lunette.style.opacity = String(opaciteLunette);
       }
       if (etat.vie !== derniereVie) {
         derniereVie = etat.vie;
