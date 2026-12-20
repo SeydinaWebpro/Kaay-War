@@ -135,6 +135,9 @@ export function createWeapons(game, options = {}) {
     game.camera.updateProjectionMatrix?.();
   }
 
+  // Réserve maximum qu'on peut porter : 3 fois la réserve de départ de l'arme.
+  const reserveMax = (a) => a.def.reserveDepart * 3;
+
   function cacherFlash() {
     flashRestant = 0;
     for (const a of armes) a.flash.visible = false;
@@ -276,6 +279,18 @@ export function createWeapons(game, options = {}) {
       visee = false;
       niveauVisee = 0;
       appliquerFov();
+    },
+
+    // Une caisse de munitions donne la moitié de la réserve de départ à chacune des armes portées.
+    peutRecevoirMunitions: () => armes.some((a) => a.reserve < reserveMax(a)),
+    ajouterMunitions() {
+      let ajoute = false;
+      for (const a of armes) {
+        const avant = a.reserve;
+        a.reserve = Math.min(reserveMax(a), a.reserve + Math.ceil(a.def.reserveDepart / 2));
+        if (a.reserve > avant) ajoute = true;
+      }
+      return ajoute;
     },
 
     getState: () => ({
