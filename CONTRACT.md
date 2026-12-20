@@ -111,3 +111,8 @@ Pour ajouter un événement : l'ajouter à ce tableau (via l'utilisateur).
 - Étapes petites ; un commit Git après chaque étape validée.
 - Pas de fonctionnalité en avance sur le plan.
 - Les fichiers `index.js` marqués PLACEHOLDER sont remplacés par leur propriétaire.
+Le monde (B) fournit en plus :
+- world.resolveMove(position, radius, footY) : repousse position {x, z} hors des murs (glisse le long).
+- world.groundHeightAt(x, z, footY) : hauteur du sol, planchers et marches compris (montée automatique jusqu'à 0,95 m).
+- src/world/models.js : loadModel(id) charge un modèle du catalogue (public/models/CATALOGUE.md). Un appel par exemplaire.
+Les modèles sont dans public/models/private/ (absents de GitHub) : ils n'existent que sur le PC de l'utilisateur.

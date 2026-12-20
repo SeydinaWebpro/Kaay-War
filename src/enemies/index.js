@@ -2,6 +2,7 @@
 // J'ajoute aussi spawn(position) et mode (les vagues) : ça n'enlève rien au contrat.
 // Le mode de jeu est lancé ici : ça évite de toucher à main.js, qui est à Claude A.
 import { createEnemy } from './enemy.js';
+import { chargerPersonnage } from './apparence.js';
 import { createWaves } from '../modes/waves.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
 
@@ -28,7 +29,8 @@ const POSITIONS_APPARITION = [
 //   game.player.takeDamage(30)                            -> le joueur est touché
 //   game.camera.position.set(-3, 1.7, 0)                  -> téléporte le joueur
 
-export function createEnemies(game) {
+// Second paramètre facultatif (pour les tests) : { apparence } = la fonction qui charge le personnage des bots.
+export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
   const { THREE } = game;
   const list = []; // les ennemis actuellement dans le jeu
 
@@ -41,11 +43,15 @@ export function createEnemies(game) {
   }
 
   function spawn(position) {
-    const enemy = createEnemy(game, position, onKilled);
+    const enemy = createEnemy(game, position, onKilled, apparence);
     game.scene.add(enemy.object3D);
     list.push(enemy);
     return enemy;
   }
+
+  // On charge les fichiers du personnage tout de suite (la vague 1 arrive 5 s plus tard) : les bots
+  // apparaissent alors directement habillés. S'ils sont absents, on ne fait rien : les bots restent des capsules.
+  Promise.resolve().then(apparence).catch(() => {});
 
   const banner = createWaveBanner();
   const mode = createWaves({

@@ -1,6 +1,7 @@
-// Un ennemi (bot). Pour l'instant : une forme simple (une "pilule" + une tête + une visière).
-// Il respecte CONTRACT.md : object3D, alive, takeDamage(amount, info).
-// Les modèles 3D de personnages viendront plus tard, sans changer ce contrat.
+// Un ennemi (bot). Il commence comme une forme simple (une "pilule" + une tête + une visière).
+// Si on lui donne un chargeur de personnage (chargerApparence), il devient ce personnage dès qu'il
+// arrive ; si le chargement échoue, il reste une capsule. Dans les deux cas il respecte CONTRACT.md :
+// object3D, alive, takeDamage(amount, info).
 import { voitLaCible } from './vision.js';
 
 const VIE_MAX = 100;
@@ -26,7 +27,8 @@ const DUREE_ECLAIR = 0.1; // secondes pendant lesquelles la visière devient bla
 
 // position : THREE.Vector3 (au sol)
 // onDeath(enemy) : appelée une seule fois, au moment où le bot meurt
-export function createEnemy(game, position, onDeath) {
+// chargerApparence : (facultatif) fonction qui renvoie une promesse de { root, animator } (voir apparence.js)
+export function createEnemy(game, position, onDeath, chargerApparence = null) {
   const { THREE } = game;
 
   const COULEUR_NORMALE = new THREE.Color(0x3b6ea5); // bleu
@@ -58,6 +60,8 @@ export function createEnemy(game, position, onDeath) {
   let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
   let attente = DELAI_REACTION; // temps restant avant le prochain tir
   const yeux = { x: 0, y: 0, z: 0 }; // position des yeux, recalculée à chaque image
+  // Rempli quand le personnage est arrivé : { animator, materiaux, couleurs, materialInvisible, eclairTir }
+  let modele = null;
 
   const enemy = {
     object3D,
@@ -68,7 +72,7 @@ export function createEnemy(game, position, onDeath) {
     takeDamage(amount, info) {
       if (!enemy.alive || !(amount > 0)) return; // déjà mort, ou dégâts invalides
       enemy.health = Math.max(0, enemy.health - amount);
-      material.color.copy(COULEUR_TOUCHE);
+      colorerCorps(true);
       flash = DUREE_FLASH;
       if (enemy.health <= 0) die();
     },
@@ -78,13 +82,18 @@ export function createEnemy(game, position, onDeath) {
     // colliders : liste de THREE.Box3 (obstacles fournis par le monde de B).
     // autres : liste des ennemis du jeu (le bot lui-même et les morts sont ignorés).
     update(dt, cible, colliders, autres) {
+      const x0 = object3D.position.x; // pour mesurer la vitesse réelle de cette image
+      const z0 = object3D.position.z;
       if (flash > 0) {
         flash -= dt;
-        if (flash <= 0) material.color.copy(COULEUR_NORMALE);
+        if (flash <= 0) colorerCorps(false);
       }
       if (eclair > 0) {
         eclair -= dt;
-        if (eclair <= 0) materialVisiere.color.copy(COULEUR_VISIERE);
+        if (eclair <= 0) {
+          materialVisiere.color.copy(COULEUR_VISIERE);
+          if (modele) modele.eclairTir.visible = false;
+        }
       }
 
       const obstacles = colliders ?? [];
@@ -98,8 +107,83 @@ export function createEnemy(game, position, onDeath) {
         // le cherche pas non plus). Quand il le reverra, il aura un temps de réaction.
         attente = Math.max(attente, DELAI_REACTION);
       }
+
+      animer(dt, Math.hypot(object3D.position.x - x0, object3D.position.z - z0));
     },
   };
+
+  // Si on a un chargeur de personnage, on le lance maintenant. Si ça échoue (fichiers absents), on ne
+  // fait rien : apparence.js l'a déjà dit dans la console, et le bot reste une capsule.
+  if (chargerApparence) {
+    Promise.resolve()
+      .then(chargerApparence)
+      .then(habiller, () => {})
+      .catch((erreur) => console.warn('Habillage du bot impossible :', erreur));
+  }
+
+  // Colore le corps : rouge quand le bot est touché, couleur normale sinon.
+  // Avec un personnage, on colore SES matériaux (copies propres à ce bot) ; sinon, la capsule.
+  function colorerCorps(touche) {
+    if (modele) {
+      modele.materiaux.forEach((m, i) => m.color.copy(touche ? COULEUR_TOUCHE : modele.couleurs[i]));
+    } else {
+      material.color.copy(touche ? COULEUR_TOUCHE : COULEUR_NORMALE);
+    }
+  }
+
+  // Remplace la capsule par le personnage, s'il arrive à temps.
+  function habiller(apparence) {
+    if (!enemy.alive || modele) return; // le bot est déjà mort : on jette le personnage
+    const root = apparence?.root;
+    const animator = apparence?.animator;
+    if (!root || typeof animator?.update !== 'function') return; // personnage inutilisable : on garde la capsule
+
+    // Chaque bot a ses propres copies des matériaux : sinon, toucher un bot ferait rougir tous les autres.
+    // Les géométries, elles, restent partagées avec les autres bots : on ne les touche jamais.
+    const materiaux = [];
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.raycast = () => {}; // les tirs de A visent la capsule invisible, pas des milliers de triangles animés
+      if (Array.isArray(o.material)) {
+        o.material = o.material.map((m) => m.clone());
+        materiaux.push(...o.material);
+      } else {
+        o.material = o.material.clone();
+        materiaux.push(o.material);
+      }
+    });
+
+    // La capsule reste en place comme zone de tir (même zone que depuis le début, quelle que soit la pose
+    // du personnage), mais elle ne dessine plus rien.
+    const materialInvisible = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    corps.material = materialInvisible;
+    tete.material = materialInvisible;
+    visiere.visible = false;
+
+    // Petit éclair devant le bot quand il tire (à la place de la visière, qui ne se voit plus).
+    const eclairTir = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }));
+    eclairTir.name = 'eclair_tir';
+    eclairTir.position.set(0.25, 1.2, 0.5);
+    eclairTir.visible = false;
+    eclairTir.raycast = () => {};
+
+    object3D.add(root, eclairTir);
+    modele = { animator, materiaux, couleurs: materiaux.map((m) => m.color.clone()), materialInvisible, eclairTir };
+    if (flash > 0) colorerCorps(true); // il a été touché pendant le chargement
+    if (eclair > 0) eclairTir.visible = true;
+  }
+
+  // Fait marcher, courir ou rester immobile le personnage selon la vitesse réelle du bot.
+  // Si l'animation plante, on la coupe (le bot continue sans) : une erreur ici arrêterait tout le jeu.
+  function animer(dt, distanceParcourue) {
+    if (!modele?.animator || !(dt > 0)) return;
+    try {
+      modele.animator.update(dt, { speed: distanceParcourue / dt, airborne: false, crouch: 0 });
+    } catch (erreur) {
+      console.warn('Animation du bot coupée :', erreur);
+      modele.animator = null;
+    }
+  }
 
   // Vrai si le bot voit le joueur : assez près, et aucun obstacle entre ses yeux et la cible.
   // "cible" est la position donnée par le joueur (CONTRACT.md : getPosition), à hauteur de caméra.
@@ -174,6 +258,7 @@ export function createEnemy(game, position, onDeath) {
     attente = DELAI_TIR;
     materialVisiere.color.copy(COULEUR_ECLAIR); // petit éclair blanc : "il vient de tirer"
     eclair = DUREE_ECLAIR;
+    if (modele) modele.eclairTir.visible = true;
   }
 
   // Vrai si, en allant en (x, z), le bot se rapprocherait d'un autre bot déjà trop près de lui.
@@ -220,6 +305,14 @@ export function createEnemy(game, position, onDeath) {
     visiere.geometry.dispose();
     material.dispose();
     materialVisiere.dispose();
+    if (modele) {
+      // Seulement ce qui appartient à ce bot : ses copies de matériaux et son éclair.
+      // La géométrie et les textures du personnage sont partagées avec les autres bots : on n'y touche pas.
+      for (const m of modele.materiaux) m.dispose();
+      modele.materialInvisible.dispose();
+      modele.eclairTir.geometry.dispose();
+      modele.eclairTir.material.dispose();
+    }
   }
 
   return enemy;
