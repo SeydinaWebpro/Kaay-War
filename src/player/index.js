@@ -1,10 +1,11 @@
-// Joueur (Claude A). Étape 10 : mort et réapparition.
+// Joueur (Claude A). Étape 14 : écran de mort et « Entrée pour rejouer ».
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
 import { createHud } from '../hud/index.js';
 
 const HAUTEUR_YEUX = 1.7;
+const DELAI_REJOUER = 1.5; // secondes après la mort avant de pouvoir rejouer (évite un appui par accident)
 
 export function createPlayer(game) {
   const spawn = game.world.spawnPoints[0] ?? new game.THREE.Vector3(0, 0, 0);
@@ -16,6 +17,9 @@ export function createPlayer(game) {
   const weapons = createWeapons(game, {
     onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
   });
+
+  let depuisMort = 0;        // secondes écoulées depuis la mort
+  let consigneAffichee = false;
 
   const player = {
     health: 100,
@@ -34,6 +38,9 @@ export function createPlayer(game) {
       if (this.health === 0) {
         movement.setDead(true);
         weapons.setActif(false);
+        depuisMort = 0;
+        consigneAffichee = false;
+        hud.ecranMort(true); // « Tu es mort » ; la consigne arrive après un court délai
         game.events.emit('player:died', {});
       }
     },
@@ -47,13 +54,35 @@ export function createPlayer(game) {
       movement.reset(p.x, p.y, p.z);
       weapons.reset();
       weapons.setActif(true);
+      hud.ecranMort(false);
+    },
+
+    // Le joueur choisit de rejouer : il réapparaît et on prévient les autres (événement 'game:reset').
+    rejouer() {
+      this.respawn();
+      game.events.emit('game:reset', {});
     },
 
     update(dt) {
+      if (this.dead) {
+        depuisMort += dt;
+        if (!consigneAffichee && depuisMort >= DELAI_REJOUER) {
+          consigneAffichee = true;
+          hud.ecranMort(true, 'Appuie sur Entrée pour rejouer');
+        }
+      }
       movement.update(dt);
       weapons.update(dt);
       hud.update({ vie: this.health, ...weapons.getState() });
     },
   };
+
+  // Entrée (ou Entrée du pavé numérique) : rejouer, une fois le délai passé.
+  document.addEventListener('keydown', (e) => {
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && player.dead && depuisMort >= DELAI_REJOUER) {
+      player.rejouer();
+    }
+  });
+
   return player;
 }

@@ -94,6 +94,25 @@ export function createHud(game) {
   racine.append(texteInvite);
   let derniereInvite = null;
 
+  // --- Écran de mort : un voile rouge sombre avec un message au centre ---
+  const voileMort = document.createElement('div');
+  voileMort.style.cssText =
+    'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;' +
+    'background:rgba(60,0,0,0.55);text-align:center;';
+  const titreMort = document.createElement('div');
+  titreMort.style.cssText = 'font-size:56px;font-weight:bold;letter-spacing:2px;';
+  titreMort.textContent = 'Tu es mort';
+  const consigneMort = document.createElement('div');
+  consigneMort.style.cssText = 'font-size:22px;margin-top:16px;min-height:28px;';
+  voileMort.append(titreMort, consigneMort);
+  racine.append(voileMort);
+
+  // visible : montre ou cache l'écran ; consigne : la phrase sous le titre (ex. « Appuie sur Entrée pour rejouer »).
+  function ecranMort(visible, consigne = '') {
+    voileMort.style.display = visible ? 'flex' : 'none';
+    consigneMort.textContent = consigne;
+  }
+
   document.body.append(racine);
 
   // On ne touche à la page que si une valeur a changé.
@@ -105,6 +124,7 @@ export function createHud(game) {
 
   return {
     flashDegats,
+    ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
