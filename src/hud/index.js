@@ -70,6 +70,15 @@ export function createHud(game) {
     pulse(flash, Math.min(1, 0.35 + quantite / 60), 0.5);
   }
 
+  // Flash vert sur les bords de l'écran quand on ramasse une trousse de soins
+  const flashVert = document.createElement('div');
+  flashVert.style.cssText =
+    'position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 140px 50px rgba(40,200,70,0.6);';
+  racine.prepend(flashVert);
+  function flashSoin() {
+    pulse(flashVert, 0.8, 0.6);
+  }
+
   function marqueurTouche(mort) {
     for (const d of diagonales) d.style.background = mort ? '#ff4444' : '#fff';
     pulse(marqueur, 1, 0.2);
@@ -124,6 +133,7 @@ export function createHud(game) {
 
   return {
     flashDegats,
+    flashSoin, // petit flash vert quand on est soigné
     ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
