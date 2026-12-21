@@ -8,31 +8,31 @@
 // Rejouer = appeler onReplay() (le gestionnaire des ennemis le branche sur game.player.rejouer(), voir CONTRACT.md) :
 // le joueur réapparaît, A émet game:reset, et les bots et les vagues repartent de zéro.
 
+import { injecterStyles } from './style.js';
+
 const DELAI_AVANT_REJOUER = 1.5; // secondes : évite de rejouer par accident (le joueur tirait encore au moment de la victoire)
 
 // onReplay      : appelée quand le joueur choisit de rejouer
 // relacherSouris: libère la souris pour qu'on puisse cliquer sur le bouton (par défaut : la vraie fonction du navigateur)
 export function createEndScreen({ onReplay, relacherSouris = () => document.exitPointerLock?.() }) {
-  const voile = document.createElement('div');
-  voile.style.cssText =
-    'position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;flex-direction:column;' +
-    'background:rgba(0,0,0,0.6);text-align:center;font-family:sans-serif;color:#fff;text-shadow:0 0 4px #000;user-select:none;';
-
-  const titre = document.createElement('div');
-  titre.style.cssText = 'font-size:64px;font-weight:bold;letter-spacing:2px;color:#ffd34d;';
-  titre.textContent = 'Victoire !';
-  const details = document.createElement('div');
-  details.style.cssText = 'font-size:24px;margin-top:12px;';
-  const score = document.createElement('div');
-  score.style.cssText = 'font-size:36px;font-weight:bold;margin-top:12px;';
-  const bouton = document.createElement('button');
-  bouton.textContent = 'Rejouer';
-  bouton.style.cssText =
-    'display:none;margin-top:28px;padding:14px 40px;font-size:26px;font-weight:bold;cursor:pointer;' +
-    'border:0;border-radius:8px;background:#ffd34d;color:#222;';
-  const consigne = document.createElement('div');
-  consigne.style.cssText = 'display:none;font-size:18px;margin-top:12px;';
-  consigne.textContent = 'ou appuie sur Entrée';
+  injecterStyles(); // l'apparence (couleurs, bouton) est dans style.js
+  const element = (tag, classe, css, texte) => {
+    const e = document.createElement(tag);
+    e.className = classe;
+    e.style.cssText = css;
+    if (texte !== undefined) e.textContent = texte;
+    return e;
+  };
+  const voile = element(
+    'div',
+    'kw-ecran kw-victoire',
+    'position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;',
+  );
+  const titre = element('div', 'kw-titre', '', 'Victoire !');
+  const details = element('div', 'kw-victoire-details', '');
+  const score = element('div', 'kw-victoire-score', '');
+  const bouton = element('button', 'kw-bouton kw-bouton-principal', 'display:none;', 'Rejouer');
+  const consigne = element('div', 'kw-consigne', 'display:none;', 'ou appuie sur Entrée');
   voile.append(titre, details, score, bouton, consigne);
   document.body.append(voile);
 

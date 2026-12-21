@@ -1,5 +1,6 @@
 // Menus du jeu (Claude C) : l'écran d'accueil, le menu pause et les réglages.
 // Ce sont de simples éléments HTML posés par-dessus le jeu, comme l'interface de A. Ils sont au-dessus de tout (z-index 100).
+// Leur apparence (couleurs, boutons, panneaux) vient de style.js : ici, il n'y a que la structure et le comportement.
 //
 // Ce que ce fichier demande à A (CONTRACT.md §4) :
 //   game.pause() / game.resume() / game.paused   arrête et relance tout le jeu
@@ -10,6 +11,7 @@
 //   - « Jouer » : game.resume() puis la souris est capturée (cela doit se faire dans le clic, sinon le navigateur refuse).
 //   - Échap : le navigateur libère la souris tout seul. On met alors le jeu en pause et on affiche le menu pause
 //     (sauf si le joueur est mort, si la partie est finie, ou si le jeu est déjà en pause).
+//   - « Réglages » (sur l'accueil et dans la pause) : le curseur de sensibilité de la souris ; « Retour » ramène d'où l'on vient.
 //   - « Quitter la partie » : la partie est terminée (terminerPartie), retour à l'écran d'accueil. Le prochain
 //     « Jouer » repart d'une partie neuve (rejouer() de A : le joueur réapparaît, les bots disparaissent, les vagues repartent).
 
@@ -27,63 +29,71 @@ export const TOUCHES = [
   ['Entrée', 'rejouer après la mort'],
 ];
 
+import { injecterStyles } from './style.js';
+
 // Sensibilité de la souris : de 0,2 à 3 (1 = normal), voir CONTRACT.md §4
 const SENSIBILITE_MIN = 0.2;
 const SENSIBILITE_MAX = 3;
 const SENSIBILITE_PAS = 0.1;
 
-const STYLE_TITRE = 'font-size:72px;font-weight:bold;letter-spacing:4px;color:#ffd34d;margin-bottom:28px;';
-const STYLE_BOUTON =
-  'display:block;min-width:280px;margin:10px auto 0;padding:14px 40px;font-size:24px;font-weight:bold;cursor:pointer;' +
-  'border:0;border-radius:8px;background:#ffd34d;color:#222;';
-
 // game          : l'objet game du jeu (pause, resume, paused, player, events)
 // terminerPartie: fonction qui termine la partie en cours (le mode de jeu : mode.stop())
 // etatPartie    : fonction qui renvoie l'état du mode de jeu ({ resultat, ... }, voir getState() dans modes/waves.js)
 export function createMenus({ game, terminerPartie, etatPartie }) {
-  const element = (tag, css, texte) => {
+  injecterStyles();
+  // Un élément : sa balise, ses classes (voir style.js), son style de position/affichage, son texte
+  const element = (tag, classe, css, texte) => {
     const e = document.createElement(tag);
+    e.className = classe;
     e.style.cssText = css;
     if (texte !== undefined) e.textContent = texte;
     return e;
   };
-  const bouton = (texte, action) => {
-    const b = element('button', STYLE_BOUTON, texte);
+  const bouton = (texte, action, principal = false) => {
+    const b = element('button', principal ? 'kw-bouton kw-bouton-principal' : 'kw-bouton', '', texte);
     b.addEventListener('click', action);
     return b;
   };
 
   const voile = element(
     'div',
-    'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;overflow-y:auto;' +
-      'background:rgba(8,12,18,0.88);text-align:center;font-family:sans-serif;color:#fff;user-select:none;',
+    'kw-ecran kw-menu',
+    'position:fixed;inset:0;z-index:100;display:flex;overflow-y:auto;',
   );
 
-  // --- Écran d'accueil ---
-  const accueil = element('div', 'display:none;');
-  const rappel = element('div', 'display:inline-block;margin-top:36px;text-align:left;font-size:18px;line-height:1.7;');
+  // --- Écran d'accueil : le titre à gauche (le jeu reste visible derrière), les commandes à droite ---
+  const accueil = element('div', 'kw-accueil', 'display:none;');
+  const total = etatPartie().totalVagues;
+  const gauche = element('div', '', '');
+  gauche.append(
+    element('div', 'kw-titre', '', 'Kaay-War'),
+    element('div', 'kw-sous-titre', '', Number.isFinite(total) ? `Survis à ${total} vagues de bots` : 'Survis aux vagues de bots'),
+  );
+  const panneauTouches = element('div', 'kw-panneau', '');
+  const rappel = element('div', 'kw-touches', '');
   for (const [touche, action] of TOUCHES) {
-    const ligne = element('div', '');
-    const t = element('span', 'display:inline-block;min-width:140px;font-weight:bold;color:#ffd34d;', touche);
-    const a = element('span', '', action);
-    ligne.append(t, a);
+    const ligne = element('div', 'kw-ligne', '');
+    ligne.append(element('span', 'kw-touche', '', touche), element('span', '', '', action));
     rappel.append(ligne);
   }
-  accueil.append(element('div', STYLE_TITRE, 'Kaay-War'), bouton('Jouer', jouer), rappel);
+  panneauTouches.append(element('div', 'kw-panneau-titre', '', 'Commandes'), rappel);
+  const droite = element('div', 'kw-colonne-droite', '');
+  droite.append(panneauTouches, bouton('Jouer', jouer, true), bouton('Réglages', () => afficher('reglages', 'accueil')));
+  accueil.append(gauche, droite);
 
   // --- Menu pause ---
-  const pause = element('div', 'display:none;');
+  const pause = element('div', 'kw-panneau kw-vue-centre', 'display:none;');
   pause.append(
-    element('div', STYLE_TITRE, 'Pause'),
-    bouton('Reprendre', reprendre),
-    bouton('Réglages', () => afficher('reglages')),
+    element('div', 'kw-titre', '', 'Pause'),
+    bouton('Reprendre', reprendre, true),
+    bouton('Réglages', () => afficher('reglages', 'pause')),
     bouton('Quitter la partie', quitter),
   );
 
   // --- Réglages : la sensibilité de la souris ---
-  const reglages = element('div', 'display:none;');
-  const texteSensibilite = element('div', 'font-size:22px;margin-bottom:12px;');
-  const curseur = element('input', 'width:320px;');
+  const reglages = element('div', 'kw-panneau kw-vue-centre', 'display:none;');
+  const texteSensibilite = element('div', 'kw-reglage', '');
+  const curseur = element('input', 'kw-curseur', '');
   curseur.type = 'range';
   curseur.min = String(SENSIBILITE_MIN);
   curseur.max = String(SENSIBILITE_MAX);
@@ -95,10 +105,10 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
     texteSensibilite.textContent = `Sensibilité de la souris : ${valeur.toFixed(1)}`;
   });
   reglages.append(
-    element('div', STYLE_TITRE, 'Réglages'),
+    element('div', 'kw-titre', '', 'Réglages'),
     texteSensibilite,
     curseur,
-    bouton('Retour', () => afficher('pause')),
+    bouton('Retour', () => afficher(retourReglages)),
   );
 
   voile.append(accueil, pause, reglages);
@@ -106,13 +116,16 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
 
   // La vue affichée : 'accueil', 'pause', 'reglages', ou 'aucune' (on joue)
   let vue = 'aucune';
+  // La vue où mène « Retour » dans les réglages : 'accueil' ou 'pause'
+  let retourReglages = 'pause';
   // Vrai après « Quitter la partie » : le prochain « Jouer » doit repartir d'une partie neuve
   let besoinNouvellePartie = false;
 
-  function afficher(nom) {
+  function afficher(nom, retour) {
     vue = nom;
+    if (nom === 'reglages' && retour) retourReglages = retour;
     voile.style.display = nom === 'aucune' ? 'none' : 'flex';
-    accueil.style.display = nom === 'accueil' ? 'block' : 'none';
+    accueil.style.display = nom === 'accueil' ? 'grid' : 'none';
     pause.style.display = nom === 'pause' ? 'block' : 'none';
     reglages.style.display = nom === 'reglages' ? 'block' : 'none';
     if (nom === 'reglages') {
