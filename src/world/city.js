@@ -45,7 +45,41 @@ const VEHICLES = [
 ];
 
 // Barrières de béton (couvertures basses) : [x, z, largeur, profondeur]
+// --- Selon le plan 2D validé : urgences à l'est, industrie à l'ouest, postes militaires au sud ---
+// Véhicules du plan : [id, x, z, rotation]. Un véhicule qui ne trouve pas sa place (collision) est simplement ignoré.
+const PLAN_VEHICLES = [
+  ['ambulance', 38, -10, 0],              // urgences (rue Est)
+  ['vintage_fire_truck', 37.5, -31, 0],
+  ['ambulance', 37.5, 20, 180],
+  ['school_bus_rusty', -37.5, -18, 0],    // rue Ouest
+  ['vintage_van', -37.5, 52, 0],
+  ['peterbilt_truck', -60, 37.6, 90],     // zone industrielle
+  ['military_truck', 3.6, -18, 0],        // avenue centrale, côté nord
+  ['military_truck', 37.5, 56, 180],      // postes militaires du sud
+  ['military_car', 37.5, 65, 0],
+  ['military_car', -37.5, 62, 180],
+  ['citroen_t45_truck', -60, -37.6, 90],
+  ['saleen_gt4', -30.4, -2, 0],
+];
+// Caisses de ravitaillement (couverture) sur la place
+const PLAN_PROPS = [['supply_drop_crate', 10, -20, 20], ['supply_drop_crate', -12, 18, -30], ['supply_drop_crate', 18, 10, 0], ['supply_drop_crate', -20, -16, 45], ['supply_drop_crate', 32, 48, 0], ['supply_drop_crate', -32, 48, 0]];
+// Passants immobiles : [id, x, z, rotation]. Un passant trop près d'un point d'apparition ou d'un obstacle est ignoré.
+const PASSANTS = [
+  // place centrale
+  ['fashionable_girl', -6, -14, 30], ['teenager_hoodie', 14, -14, 200], ['cartoon_girl', -18, 14, 120], ['male_base_mesh', 18, 16, -60],
+  ['gamer_girl', -12, -24, 0], ['violet_punk_girl', 22, -2, 90], ['biker', -22, 4, 90], ['labrador_retriever', 4, 18, 200],
+  // trottoirs
+  ['female_base_outfit', 28.3, -14, 180], ['fashionable_girl', -28.3, 14, 0], ['teenager_hoodie', 39.7, 8, 270], ['male_base_mesh', -39.7, -8, 90],
+  // urgences
+  ['hazmat_suit', 40, -14, 270], ['hazmat_suit', 40, -26, 270], ['hazmat_suit', 40, 14, 270],
+  // postes militaires
+  ['futuristic_soldier', 28.3, 55, 180], ['red_moon_sniper', -28.3, 57, 0], ['scifi_warrior_armor', 39.7, 60, 270], ['futuristic_soldier', -39.7, 56, 90],
+  ['machine_gunner_lying', 30, 49, 180], ['machine_gunner_lying', -30, 49, 180],
+  // zone industrielle
+  ['biker', -42, 26, 180], ['hazmat_suit', -42, -26, 0],
+];
 const BARRIERS = [
+  [31, 47, 3, 0.8], [-31, 47, 3, 0.8], [43, 58, 0.8, 3], [-43, 58, 0.8, 3],
   [-4, -22, 4, 0.8], [22, -8, 0.8, 4], [-24, -10, 0.8, 4], [12, 22, 4, 0.8], [-22, 22, 4, 0.8], [26, 4, 0.8, 4],
 ];
 
@@ -97,14 +131,32 @@ export function createCity(game, colliders, collision) {
     place(id, x, z, degrees, 1, [w, h, d]);
   }
 
+  // Véhicules et caisses du plan
+  const fits = (id, x, z, degrees) => {
+    const [w, h, d] = MODELS[id].size;
+    const a = (degrees * Math.PI) / 180;
+    const hx = (Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * d) / 2;
+    const hz = (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * d) / 2;
+    if (nearSpawn(x, z, 4) || overlapsSolid(x - hx, z - hz, x + hx, z + hz, 0.5)) return null;
+    return [hx, hz, [w, h, d]];
+  };
+  for (const [id, x, z, degrees] of [...PLAN_VEHICLES, ...PLAN_PROPS]) {
+    if (!MODELS[id]) continue;
+    const f = fits(id, x, z, degrees);
+    if (!f) { console.warn('[ville] emplacement refusé (collision) :', id, x, z); continue; }
+    solid(x - f[0], z - f[1], x + f[0], z + f[1], f[2][1]);
+    place(id, x, z, degrees, 1, f[2]);
+  }
+
   for (const [x, z, w, d] of BARRIERS) addBlock(x, z, w, 1, d, 0xa0a09a);
 
   // --- décor de rue : trottoirs, passages piétons, voitures garées, lampadaires, arbres ---
   const strips = sidewalkStrips();
   addSidewalks(scene, strips);
   addCrosswalks(scene);
-  parkVehicles();
   addStreetFurniture(strips);
+  parkVehicles();
+  addPassants();
 
   function overlapsSolid(minX, minZ, maxX, maxZ, margin) {
     return colliders.some((b, i) => i >= 4 && minX < b.max.x + margin && maxX > b.min.x - margin && minZ < b.max.z + margin && maxZ > b.min.z - margin);
@@ -143,6 +195,18 @@ export function createCity(game, colliders, collision) {
       }
     }
     return count;
+  }
+
+  function addPassants() {
+    for (const [id, x, z, degrees] of PASSANTS) {
+      if (!MODELS[id]) continue;
+      if (id === 'labrador_retriever' && !VEHICULES_LOURDS) continue; // 316 000 triangles
+      const [w, h, d] = MODELS[id].size;
+      const r = Math.max(0.3, Math.min(w, d) / 2 * 0.8);
+      if (nearSpawn(x, z, 3) || overlapsSolid(x - r, z - r, x + r, z + r, 0.2)) { console.warn('[ville] passant ignoré :', id, x, z); continue; }
+      solid(x - r, z - r, x + r, z + r, h);
+      place(id, x, z, degrees, 1, [w, h, d]);
+    }
   }
 
   function addStreetFurniture(list) {
