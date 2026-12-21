@@ -4,10 +4,11 @@
 import { MODELS } from '../world/models.js';
 
 Object.assign(MODELS, {
-  r8_revolver: {
-    file: 'weapons/r8_revolver.glb',
+  // Attention : B a déjà un « r8_revolver » (une paire, autre fichier). Le nôtre est un seul revolver, d'où un autre nom.
+  r8_solo: {
+    file: 'weapons/r8_solo.glb',
     category: 'weapons',
-    name: 'R8 Revolver',
+    name: 'R8 Revolver (un seul, noir)',
     size: [0.05, 0.186, 0.3],
     muzzle: [0, 0.068, -0.15],
     note: 'converti par Claude A ; variante noire sans lunette ni lampe',

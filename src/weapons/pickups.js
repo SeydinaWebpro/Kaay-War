@@ -24,6 +24,12 @@ const DEPART = [
   ['Fusil d’assaut', 28, 54],
   ['Revolver', -38, -6],
   ['Revolver', 37, 10],
+  ['AK-28', -60, 1],
+  ['AK-28', 62, -12],
+  ['Mini UZI', -20, 40],
+  ['Mini UZI', 19, -40],
+  ['Fusil de précision', -40, -20],
+  ['Fusil de précision', 41, 26],
 ];
 
 export function createPickups(game) {
