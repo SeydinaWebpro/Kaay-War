@@ -7,6 +7,8 @@ import { chargerPersonnage } from './apparence.js';
 import { creerNavigation } from './navigation.js';
 import { createWaves } from '../modes/waves.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
+import { createEndScreen } from '../ui/endScreen.js';
+import { createMenus } from '../ui/menus.js';
 
 // Où apparaissent les bots : les points d'apparition du monde de Claude B (world.spawnPoints). Le premier
 // est celui du joueur : on ne le prend pas, les suivants sont pour les bots (aujourd'hui 18 points, répartis
@@ -68,7 +70,8 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   // apparaissent alors directement habillés. S'ils sont absents, on ne fait rien : les bots restent des capsules.
   Promise.resolve().then(apparence).catch(() => {});
 
-  const banner = createWaveBanner();
+  // L'écran de victoire : « Rejouer » appelle le rejouer() de A (CONTRACT.md), qui émet ensuite game:reset.
+  const endScreen = createEndScreen({ onReplay: () => game.player?.rejouer?.() });
   const mode = createWaves({
     events: game.events,
     list,
@@ -76,6 +79,11 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     positions: () => positionsDuMonde(game),
     joueur: () => game.player?.getPosition?.(), // pas d'apparition à moins de 10 m du joueur
   });
+
+  // L'écran d'accueil et le menu pause. Le jeu est mis en pause tout de suite : les vagues ne démarrent qu'au clic sur « Jouer ».
+  // « Quitter la partie » termine le mode de jeu (mode.stop()).
+  createMenus({ game, terminerPartie: () => mode.stop(), etatPartie: () => mode.getState() });
+  const banner = createWaveBanner(); // (créé en dernier)
 
   // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, sans points ni
   // enemy:killed, puis les vagues repartent de zéro (vague 1 dans 5 s, score à 0).
@@ -103,7 +111,9 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
       for (const enemy of list) enemy.update(dt, cible, colliders, list, nav);
-      banner.update(mode.getState());
+      const etat = mode.getState();
+      banner.update(etat);
+      endScreen.update(etat, dt);
     },
   };
 }

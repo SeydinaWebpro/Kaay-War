@@ -1546,5 +1546,77 @@ export const MODELS = {
       0.685
     ],
     "note": "lourd (137 000 triangles)"
+  },
+  "supply_drop_crate": {
+    "file": "props/supply_drop_crate.glb",
+    "category": "props",
+    "name": "Caisse de largage (supply drop)",
+    "triangles": 21316,
+    "size": [
+      1.05,
+      1.2,
+      1.084
+    ],
+    "note": "caisse de ravitaillement ; décor ou butin"
+  },
+  "labrador_retriever": {
+    "file": "characters/labrador_retriever.glb",
+    "category": "characters",
+    "name": "Labrador retriever (chien)",
+    "triangles": 315912,
+    "size": [
+      0.377,
+      0.75,
+      0.957
+    ],
+    "note": "lourd : 316 000 triangles, 26 Mo ; chien assis, statique ; un seul exemplaire"
+  },
+  "escanor_lion_sin": {
+    "file": "characters/escanor_lion_sin.glb",
+    "category": "characters",
+    "name": "Escanor (Lion's Sin)",
+    "triangles": 52442,
+    "size": [
+      0.884,
+      1.9,
+      1.038
+    ],
+    "note": "personnage protégé ; statique ; usage local uniquement"
+  },
+  "cyborg_iron": {
+    "file": "characters/cyborg_iron.glb",
+    "category": "characters",
+    "name": "Cyborg Iron",
+    "triangles": 84876,
+    "size": [
+      1.278,
+      1.9,
+      0.654
+    ],
+    "note": "statique ; bras écartés (1,28 m de large)"
+  },
+  "female_base_outfit": {
+    "file": "characters/female_base_outfit.glb",
+    "category": "characters",
+    "name": "Femme avec tenue (base)",
+    "triangles": 101470,
+    "size": [
+      0.97,
+      1.7,
+      0.359
+    ],
+    "note": "statique"
+  },
+  "military_truck": {
+    "file": "vehicles/military_truck.glb",
+    "category": "vehicles",
+    "name": "Camion militaire",
+    "triangles": 36424,
+    "size": [
+      2.407,
+      3.017,
+      6.8
+    ],
+    "note": "avant (cabine) vers +Z ; 6,8 m"
   }
 };

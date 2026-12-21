@@ -201,3 +201,17 @@ Non convertis : Soviet Ural 4320 (fichier .fbx seul, pas d'.obj), Rock Cliff (pa
 | Soldat-robot militaire sci-fi | 136 516 | **prêt** (`scifi_military_robot_soldier`) | lourd (137 000 triangles) |
 
 Nehira : le nouveau fichier est cassé comme l'ancien (points écrasés) : toujours impossible. La moto « Сustom-bike » est la même que `custom_bike`.
+
+
+## Lot 6 (dépôt Kaay-War-Assets)
+| Nom | Triangles | Statut | Remarque |
+|---|---|---|---|
+| Caisse de largage | 21 316 | **prêt** (`supply_drop_crate`) | décor / butin |
+| Labrador retriever | 315 912 | **prêt** (`labrador_retriever`) | lourd (316 000 triangles, 26 Mo) : un seul exemplaire, chien assis |
+| Escanor (Lion's Sin) | 52 442 | **prêt** (`escanor_lion_sin`) | statique, personnage protégé |
+| Cyborg Iron | 84 876 | **prêt** (`cyborg_iron`) | statique |
+| Femme avec tenue (base) | 101 470 | **prêt** (`female_base_outfit`) | statique |
+| Camion militaire | 36 424 | **prêt** (`military_truck`) | cabine vers +Z |
+
+Non converti : VSS Vintorez (modèle démonté en pièces séparées, comme le P320).
+
