@@ -18,9 +18,12 @@ export function createWorld(game) {
   const colliders = []; // THREE.Box3 : arrêtent les balles et la vue des bots
   const collision = createCollision();
 
+  let cityUpdate = null;
   let spawnPoints = [new THREE.Vector3(0, 0, 8)]; // le premier est celui du joueur
   if (CARTE === 'ville') {
-    spawnPoints = createCity(game, colliders, collision).spawnPoints;
+    const city = createCity(game, colliders, collision);
+    spawnPoints = city.spawnPoints;
+    cityUpdate = city.update; // ciel : soleil, nuages
   } else {
     createArena(game, colliders, collision);
     if (AFFICHER_VILLAGE) loadVillage(game, colliders, collision); // arrive un peu plus tard, si ses fichiers sont présents
@@ -49,6 +52,7 @@ export function createWorld(game) {
     // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.
     groundHeightAt: (x, z, footY = 0) => collision.groundHeightAt(x, z, footY),
     update(dt) {
+      if (cityUpdate) cityUpdate(dt);
       if (showroom) showroom.update(dt);
       if (!demo) return;
       const speed = 1.6; // m/s, vitesse de marche

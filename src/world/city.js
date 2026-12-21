@@ -3,13 +3,31 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadModel, MODELS } from './models.js';
+import { createSky, SUN_DIRECTION } from './sky.js';
+import { createStats } from './stats.js';
 
-const VEHICULES_LOURDS = true; // BMW (691 000 triangles) et HIMARS : mets false si le jeu ralentit
+// Réglages. Tu peux les tester sans modifier le fichier, en ajoutant des options à l'adresse du jeu, par exemple :
+//   http://localhost:5173/?soleil=1.5&ciel=1.4&expo=1.1&ombres=0&decor=0
+// stats=1 : affiche les images par seconde et le nombre de triangles. soleil = force de la lumière du soleil, ciel = lumière ambiante, expo = luminosité générale, ombres=0 : sans ombres, decor=0 : sans immeubles autour.
+const OPTIONS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const reglage = (nom, defaut) => { const v = parseFloat(OPTIONS.get(nom)); return Number.isFinite(v) ? v : defaut; };
+const OMBRES = OPTIONS.get('ombres') !== '0'; // ombres du soleil ; false si le jeu ralentit
+const OMBRES_TOUTES_LES = Math.max(1, Math.round(reglage('ombresfreq', 3))); // les ombres sont recalculées une image sur 3 (réglable : ?ombresfreq=1 pour chaque image)
+const FORCE_SOLEIL = reglage('soleil', 2.2);
+const FORCE_CIEL = reglage('ciel', 1.0);
+const EXPOSITION_RENDU = reglage('expo', 1.0);
+// Modèles très lourds (BMW 691 000 triangles, HIMARS, Labrador) : absents par défaut pour que le jeu reste fluide.
+// Pour les voir : ajoute ?lourds=1 à l'adresse du jeu (ou mets true ici).
+const VEHICULES_LOURDS = OPTIONS.get('lourds') === '1';
+const MAX_GARES = 26;       // nombre maximum de voitures garées au hasard (chacune pèse 10 000 triangles)
+const DISTANCE_AFFICHAGE = 120; // véhicules, caisses et passants plus loin que ça (m) ne sont pas dessinés : le jeu va plus vite
 
 export const CITY_HALF = 72;   // la ville fait 144 m x 144 m (de -72 à +72)
 const ROAD_WIDTH = 14;
 const ROAD_LINES = [-34, 0, 34]; // axes des rues, dans les deux sens (x = ... et z = ...) ; une rue de ceinture longe les murs
 const WALL_HEIGHT = 5;
+const SKYLINE_RINGS = OPTIONS.get('decor') === '0' ? [] : [104]; // distance (m) du centre de la rangée d'immeubles de décor autour de la ville ; [] pour les supprimer
+const SKYLINE_STEP = 38;      // espace entre deux immeubles de décor (m) : plus grand = moins d'immeubles
 
 // Immeubles : [id, x, z, rotation en degrés, échelle]. Les 4 lots autour de la place (±17, ±17) sont laissés vides :
 // c'est la grande place où apparaissent le joueur et les bots.
@@ -62,7 +80,7 @@ const PLAN_VEHICLES = [
   ['saleen_gt4', -30.4, -2, 0],
 ];
 // Caisses de ravitaillement (couverture) sur la place
-const PLAN_PROPS = [['supply_drop_crate', 10, -20, 20], ['supply_drop_crate', -12, 18, -30], ['supply_drop_crate', 18, 10, 0], ['supply_drop_crate', -20, -16, 45], ['supply_drop_crate', 32, 48, 0], ['supply_drop_crate', -32, 48, 0]];
+const PLAN_PROPS = [['vintage_gas_pump', -28.3, 22, 90], ['vintage_gas_pump', -28.3, 25, 90], ['supply_drop_crate', 10, -20, 20], ['supply_drop_crate', -12, 18, -30], ['supply_drop_crate', 18, 10, 0], ['supply_drop_crate', -20, -16, 45], ['supply_drop_crate', 32, 48, 0], ['supply_drop_crate', -32, 48, 0]];
 // Passants immobiles : [id, x, z, rotation]. Un passant trop près d'un point d'apparition ou d'un obstacle est ignoré.
 const PASSANTS = [
   // place centrale
@@ -77,6 +95,19 @@ const PASSANTS = [
   ['machine_gunner_lying', 30, 49, 180], ['machine_gunner_lying', -30, 49, 180],
   // zone industrielle
   ['biker', -42, 26, 180], ['hazmat_suit', -42, -26, 0],
+];
+// Couverture et mobilier de rue : [x, z, largeur, hauteur, profondeur, couleur]. Ce qui touche un obstacle ou un point d'apparition est ignoré.
+const COVER = [
+  // conteneurs sur la place
+  [-18, -20, 6, 2.6, 2.4, 0x2f5f8a], [16, -22, 2.4, 2.6, 6, 0x8a3a2f], [20, 21, 6, 2.6, 2.4, 0x3f6f3a], [-24, 22, 2.4, 2.6, 6, 0xa8842a],
+  // blocs de béton (postes militaires et carrefours)
+  [20, 60, 3, 0.9, 0.6, 0x9a9a94], [-20, 60, 3, 0.9, 0.6, 0x9a9a94], [27.5, 38, 3, 0.9, 0.6, 0x9a9a94], [-27.5, -38, 3, 0.9, 0.6, 0x9a9a94], [10, -30, 3, 0.9, 0.6, 0x9a9a94], [-10, 30, 3, 0.9, 0.6, 0x9a9a94],
+  // bancs
+  [-10, -24, 1.8, 0.5, 0.6, 0x6b4a2e], [10, 24, 1.8, 0.5, 0.6, 0x6b4a2e], [-24, -5, 0.6, 0.5, 1.8, 0x6b4a2e], [24, -6, 0.6, 0.5, 1.8, 0x6b4a2e],
+  // poubelles
+  [8, 24.5, 0.5, 1, 0.5, 0x2f4f3a], [-8, -24.5, 0.5, 1, 0.5, 0x2f4f3a], [24.5, 8, 0.5, 1, 0.5, 0x2f4f3a], [-24.5, -8, 0.5, 1, 0.5, 0x2f4f3a],
+  // bouches d'incendie
+  [28.5, -20, 0.3, 0.7, 0.3, 0xc0281e], [-28.5, 20, 0.3, 0.7, 0.3, 0xc0281e], [39.5, 30, 0.3, 0.7, 0.3, 0xc0281e], [-39.5, -30, 0.3, 0.7, 0.3, 0xc0281e], [28.5, 45, 0.3, 0.7, 0.3, 0xc0281e], [-28.5, -45, 0.3, 0.7, 0.3, 0xc0281e],
 ];
 const BARRIERS = [
   [31, 47, 3, 0.8], [-31, 47, 3, 0.8], [43, 58, 0.8, 3], [-43, 58, 0.8, 3],
@@ -111,6 +142,15 @@ export function createCity(game, colliders, collision) {
   addBlock(-offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
   addBlock(offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
 
+  // Sol au-delà des murs, et lointain : des rangées d'immeubles serrées qui encerclent la ville (décor, hors des murs : aucune collision)
+  const farGround = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 1 }));
+  farGround.rotation.x = -Math.PI / 2;
+  farGround.position.y = -0.08;
+  scene.add(farGround);
+  addSkyline();
+  const sky = createSky(game);
+  const stats = OPTIONS.get('stats') === '1' && typeof document !== 'undefined' ? createStats(game) : null; // compteur : ?stats=1
+
   // Immeubles : bloc de collision tout de suite (80 % de l'emprise), modèle 3D dès qu'il est chargé
   for (const [id, x, z, degrees, scale] of BUILDINGS) {
     const [w, h, d] = MODELS[id].size;
@@ -128,7 +168,7 @@ export function createCity(game, colliders, collision) {
     const halfX = (Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * d) / 2;
     const halfZ = (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * d) / 2;
     solid(x - halfX, z - halfZ, x + halfX, z + halfZ, h);
-    place(id, x, z, degrees, 1, [w, h, d]);
+    place(id, x, z, degrees, 1, [w, h, d], DISTANCE_AFFICHAGE);
   }
 
   // Véhicules et caisses du plan
@@ -145,10 +185,15 @@ export function createCity(game, colliders, collision) {
     const f = fits(id, x, z, degrees);
     if (!f) { console.warn('[ville] emplacement refusé (collision) :', id, x, z); continue; }
     solid(x - f[0], z - f[1], x + f[0], z + f[1], f[2][1]);
-    place(id, x, z, degrees, 1, f[2]);
+    place(id, x, z, degrees, 1, f[2], DISTANCE_AFFICHAGE);
   }
 
   for (const [x, z, w, d] of BARRIERS) addBlock(x, z, w, 1, d, 0xa0a09a);
+
+  for (const [x, z, w, h, d, color] of COVER) {
+    if (nearSpawn(x, z, 4) || overlapsSolid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0.4)) { console.warn('[ville] couverture ignorée :', x, z); continue; }
+    addBlock(x, z, w, h, d, color);
+  }
 
   // --- décor de rue : trottoirs, passages piétons, voitures garées, lampadaires, arbres ---
   const strips = sidewalkStrips();
@@ -185,9 +230,10 @@ export function createCity(game, colliders, collision) {
             const degrees = alongZ ? (side > 0 ? 0 : 180) : (side > 0 ? 90 : 270);
             const hx = alongZ ? w / 2 : d / 2;
             const hz = alongZ ? d / 2 : w / 2;
+            if (count >= MAX_GARES) continue;
             if (nearSpawn(x, z, 5) || overlapsSolid(x - hx, z - hz, x + hx, z + hz, 0.8)) { if (special.length < 2 && ['bmw_e30', 'himars_m142'].includes(id)) special.unshift(id); continue; }
             solid(x - hx, z - hz, x + hx, z + hz, h);
-            place(id, x, z, degrees, 1, [w, h, d]);
+            place(id, x, z, degrees, 1, [w, h, d], DISTANCE_AFFICHAGE);
             if (id === 'custom_bike') bikes++;
             count++;
           }
@@ -195,6 +241,38 @@ export function createCity(game, colliders, collision) {
       }
     }
     return count;
+  }
+
+  function addSkyline() {
+    const rand = mulberry32(21);
+    const ids = ['city_tower_1', 'city_tower_2', 'city_tower_3', 'city_tower_4', 'city_tower_5', 'city_tower_6', 'city_tower_7', 'city_tower_8'].filter((id) => MODELS[id]);
+    if (!ids.length) return;
+    for (const half of SKYLINE_RINGS) {
+      const n = Math.round((half * 2) / SKYLINE_STEP);
+      const step = (half * 2) / n;
+      for (let k = 0; k < n; k++) {
+        const t = -half + k * step;
+        for (const [px, pz] of [[t, -half], [half, t], [-t, half], [-half, -t]]) {
+          const id = ids[Math.floor(rand() * ids.length)];
+          const [w, h, d] = MODELS[id].size;
+          const sx = 0.9 + rand() * 0.25, sy = 0.8 + rand() * 0.9;
+          const x = px + (rand() - 0.5) * 3, z = pz + (rand() - 0.5) * 3;
+          const degrees = 90 * Math.floor(rand() * 4);
+          loadModel(id)
+            .then((model) => {
+              model.position.set(x, 0, z);
+              model.rotation.y = (degrees * Math.PI) / 180;
+              model.scale.set(sx, sy, sx);
+              scene.add(model);
+            })
+            .catch(() => {
+              const box = new THREE.Mesh(new THREE.BoxGeometry(w * sx, h * sy, d * sx), new THREE.MeshStandardMaterial({ color: tint(id) }));
+              box.position.set(x, (h * sy) / 2, z);
+              scene.add(box);
+            });
+        }
+      }
+    }
   }
 
   function addPassants() {
@@ -205,7 +283,7 @@ export function createCity(game, colliders, collision) {
       const r = Math.max(0.3, Math.min(w, d) / 2 * 0.8);
       if (nearSpawn(x, z, 3) || overlapsSolid(x - r, z - r, x + r, z + r, 0.2)) { console.warn('[ville] passant ignoré :', id, x, z); continue; }
       solid(x - r, z - r, x + r, z + r, h);
-      place(id, x, z, degrees, 1, [w, h, d]);
+      place(id, x, z, degrees, 1, [w, h, d], DISTANCE_AFFICHAGE);
     }
   }
 
@@ -241,10 +319,36 @@ export function createCity(game, colliders, collision) {
     if (crowns.length) scene.add(new THREE.Mesh(mergeGeometries(crowns), new THREE.MeshStandardMaterial({ color: 0x3f7a3a, flatShading: true })));
   }
 
-  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x555560, 1.3));
-  const sun = new THREE.DirectionalLight(0xfff2dd, 1.6);
-  sun.position.set(40, 80, 25);
-  scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x555560, FORCE_CIEL));
+  if (game.renderer) { // rendu plus naturel : les parties très claires ne « brûlent » plus
+    game.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    game.renderer.toneMappingExposure = EXPOSITION_RENDU;
+  }
+  const sunLight = new THREE.DirectionalLight(0xfff2dd, FORCE_SOLEIL); // la lumière vient du soleil visible dans le ciel (sky.js)
+  sunLight.position.set(SUN_DIRECTION.x * 200, SUN_DIRECTION.y * 200, SUN_DIRECTION.z * 200);
+  scene.add(sunLight);
+  if (OMBRES && game.renderer) {
+    game.renderer.shadowMap.enabled = true;
+    game.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    game.renderer.shadowMap.autoUpdate = OMBRES_TOUTES_LES === 1; // sinon on les met à jour nous-mêmes (voir update)
+    game.renderer.shadowMap.needsUpdate = true;
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    const cam = sunLight.shadow.camera; // zone couverte par les ombres : toute la ville
+    cam.left = -105; cam.right = 105; cam.top = 105; cam.bottom = -105; cam.near = 1; cam.far = 450;
+    cam.updateProjectionMatrix();
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.05;
+    // tout ce qui est déjà dans la scène : reçoit les ombres, et en projette (sauf le sol et le ciel)
+    if (scene.traverse) {
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const type = o.geometry && o.geometry.type;
+        o.receiveShadow = true;
+        o.castShadow = type !== 'PlaneGeometry' && type !== 'SphereGeometry';
+      });
+    }
+  }
 
   // --- aides ---
   function solid(minX, minZ, maxX, maxZ, height) {
@@ -257,25 +361,46 @@ export function createCity(game, colliders, collision) {
     scene.add(mesh);
     solid(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, h);
   }
-  function place(id, x, z, degrees, scale, [w, h, d]) {
+  let temps = 0;
+  let image = 0;
+  const lointains = []; // objets qu'on cache quand ils sont trop loin de la caméra
+  function place(id, x, z, degrees, scale, [w, h, d], distance = 0) {
     loadModel(id)
       .then((model) => {
         model.position.set(x, 0, z);
         model.rotation.y = (degrees * Math.PI) / 180;
         model.scale.setScalar(scale);
+        shade(model);
         scene.add(model);
+        if (distance) lointains.push([model, x, z, distance * distance]);
       })
       .catch(() => {
         // modèle absent : un bloc gris à la même taille
         const turned = Math.abs(Math.sin((degrees * Math.PI) / 180)) > 0.99;
         const box = new THREE.Mesh(new THREE.BoxGeometry(turned ? d : w, h, turned ? w : d), new THREE.MeshStandardMaterial({ color: tint(id) }));
         box.position.set(x, h / 2, z);
+        box.castShadow = box.receiveShadow = OMBRES;
         scene.add(box);
       });
+  }
+  function shade(root) {
+    if (!OMBRES || !root.traverse) return;
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }
 
   return {
     spawnPoints: SPAWNS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    update: (dt) => {
+      sky.update(dt); // nuages et soleil suivent la caméra
+      if (OMBRES && OMBRES_TOUTES_LES > 1 && game.renderer && ++image % OMBRES_TOUTES_LES === 0) game.renderer.shadowMap.needsUpdate = true;
+      if (stats) stats.update(dt);
+      temps += dt;
+      if (temps > 0.25 && game.camera) { // quatre fois par seconde : on cache ce qui est trop loin
+        temps = 0;
+        const c = game.camera.position;
+        for (const [model, x, z, d2] of lointains) model.visible = (x - c.x) ** 2 + (z - c.z) ** 2 < d2;
+      }
+    },
   };
 }
 
