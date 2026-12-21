@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Visite de la Grande Île</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #87a7c4; font-family: system-ui, sans-serif; }
+      #vue { display: block; width: 100%; height: 100%; }
+      #panneau { position: fixed; left: 10px; top: 10px; width: 230px; padding: 10px 12px; background: rgba(20,24,30,.82); color: #fff; border-radius: 8px; font-size: 14px; }
+      #panneau h1 { font-size: 16px; margin: 0 0 6px; color: #ffd34d; }
+      #panneau p { margin: 4px 0 8px; font-size: 12px; color: #bbb; line-height: 1.4; }
+      #panneau button { display: block; width: 100%; margin: 4px 0; padding: 7px; border: 0; border-radius: 5px; background: #ffd34d; color: #222; font-weight: bold; cursor: pointer; }
+      #panneau button:hover { background: #fff; }
+      #panneau label { display: block; margin-top: 8px; font-size: 12px; }
+      #panneau input[type=range] { width: 100%; }
+      #chargement { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 22px; background: rgba(0,0,0,.45); pointer-events: none; transition: opacity .6s; }
+    </style>
+  </head>
+  <body>
+    <canvas id="vue"></canvas>
+    <div id="panneau">
+      <h1>Visite de la Grande Île</h1>
+      <p>Clic gauche + glisser : tourner. Clic droit + glisser : déplacer. Molette : zoom. Flèches du clavier : déplacer.</p>
+      <div id="boutons"></div>
+      <label>Hauteur du soleil <input id="hauteur" type="range" min="5" max="90" value="58" /></label>
+      <label>Direction du soleil <input id="direction" type="range" min="0" max="360" value="58" /></label>
+    </div>
+    <div id="chargement">Chargement de l'île…</div>
+    <script type="module" src="/src/visite.js"></script>
+  </body>
+</html>

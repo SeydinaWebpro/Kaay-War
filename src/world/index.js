@@ -1,33 +1,19 @@
 // Le monde (Claude B). Voir CONTRACT.md : createWorld(game) renvoie colliders, spawnPoints, update.
 // En plus du contrat : resolveMove et groundHeightAt, que le joueur (A) peut appeler pour ne pas traverser les murs.
+// Il n'y a plus qu'une seule carte : la Grande Île (island.js), dont la ville (city.js) est le centre.
 import * as THREE from 'three';
 import { createCollision } from './collision.js';
-import { createArena } from './arena.js';
-import { createCity } from './city.js';
-import { loadVillage } from './village.js';
+import { createIsland } from './island.js';
 import { loadMioraCharacter } from './characters/miora.js';
-import { createShowroom } from './showroom.js';
 
-// Interrupteurs :
-const CARTE = 'ville';             // 'ville' (ville moderne, rues, immeubles, véhicules) ou 'arene' (arène simple d'avant)
-const AFFICHER_VILLAGE = true;     // seulement dans la carte 'arene' (village d'essai, fichiers dans public/models/private/village/)
-const EXPOSITION = true;           // armes, personnages, véhicules et entrepôt convertis, placés dans l'arène pour les voir
-const PERSONNAGE_DEMO = true;      // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
+const PERSONNAGE_DEMO = true; // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
 
 export function createWorld(game) {
   const colliders = []; // THREE.Box3 : arrêtent les balles et la vue des bots
   const collision = createCollision();
 
-  let cityUpdate = null;
-  let spawnPoints = [new THREE.Vector3(0, 0, 8)]; // le premier est celui du joueur
-  if (CARTE === 'ville') {
-    const city = createCity(game, colliders, collision);
-    spawnPoints = city.spawnPoints;
-    cityUpdate = city.update; // ciel : soleil, nuages
-  } else {
-    createArena(game, colliders, collision);
-    if (AFFICHER_VILLAGE) loadVillage(game, colliders, collision); // arrive un peu plus tard, si ses fichiers sont présents
-  }
+  const ile = createIsland(game, colliders, collision);
+  const spawnPoints = ile.spawnPoints; // le premier est celui du joueur (centre de la ville), les autres sont répartis sur l'île
 
   // Personnage de démonstration : il marche en cercle (rayon 3 m) autour du point (5, 0, 5)
   let demo = null;
@@ -41,19 +27,15 @@ export function createWorld(game) {
       .catch((error) => console.info('Personnage de démonstration absent (le jeu continue sans) :', error.message));
   }
 
-  // Les modèles convertis (public/models/private/, catalogue : public/models/CATALOGUE.md)
-  const showroom = EXPOSITION && CARTE !== 'ville' ? createShowroom(game, colliders, collision, THREE) : null;
-
   return {
     colliders,
-    spawnPoints, // le premier est celui du joueur ; les autres sont répartis sur la carte (pour les bots)
+    spawnPoints,
     // Repousse la position { x, z } hors des obstacles (modifiée sur place). radius : épaisseur du joueur. footY : hauteur des pieds.
     resolveMove: (position, radius, footY = 0) => collision.resolveMove(position, radius, footY),
     // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.
     groundHeightAt: (x, z, footY = 0) => collision.groundHeightAt(x, z, footY),
     update(dt) {
-      if (cityUpdate) cityUpdate(dt);
-      if (showroom) showroom.update(dt);
+      ile.update(dt); // ciel, ombres, objets lointains
       if (!demo) return;
       const speed = 1.6; // m/s, vitesse de marche
       angle += (speed / 3) * dt;

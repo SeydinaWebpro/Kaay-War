@@ -122,8 +122,10 @@ const SPAWNS = [
 
 function tint(id) { return id === 'warehouse' ? 0x6b6f73 : 0x7b8590; }
 
-export function createCity(game, colliders, collision) {
+// options.ile : la ville est le centre de l'île (island.js) : pas de murs autour, pas d'immeubles de décor, le sol lointain est géré par l'île.
+export function createCity(game, colliders, collision, options = {}) {
   const scene = game.scene;
+  const ile = !!options.ile;
 
   // Sol : asphalte partout (les lots des immeubles ont leur propre trottoir et pelouse)
   const size = CITY_HALF * 2;
@@ -137,17 +139,21 @@ export function createCity(game, colliders, collision) {
   // Enceinte
   const length = size + 2;
   const offset = CITY_HALF + 0.5;
-  addBlock(0, -offset, length, WALL_HEIGHT, 1, 0x4a4f55);
-  addBlock(0, offset, length, WALL_HEIGHT, 1, 0x4a4f55);
-  addBlock(-offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
-  addBlock(offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
+  if (!ile) {
+    addBlock(0, -offset, length, WALL_HEIGHT, 1, 0x4a4f55);
+    addBlock(0, offset, length, WALL_HEIGHT, 1, 0x4a4f55);
+    addBlock(-offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
+    addBlock(offset, 0, 1, WALL_HEIGHT, length, 0x4a4f55);
+  }
 
   // Sol au-delà des murs, et lointain : des rangées d'immeubles serrées qui encerclent la ville (décor, hors des murs : aucune collision)
   const farGround = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 1 }));
   farGround.rotation.x = -Math.PI / 2;
   farGround.position.y = -0.08;
-  scene.add(farGround);
-  addSkyline();
+  if (!ile) {
+    scene.add(farGround);
+    addSkyline();
+  }
   const sky = createSky(game);
   const stats = OPTIONS.get('stats') === '1' && typeof document !== 'undefined' ? createStats(game) : null; // compteur : ?stats=1
 
@@ -327,6 +333,7 @@ export function createCity(game, colliders, collision) {
   const sunLight = new THREE.DirectionalLight(0xfff2dd, FORCE_SOLEIL); // la lumière vient du soleil visible dans le ciel (sky.js)
   sunLight.position.set(SUN_DIRECTION.x * 200, SUN_DIRECTION.y * 200, SUN_DIRECTION.z * 200);
   scene.add(sunLight);
+  scene.add(sunLight.target);
   if (OMBRES && game.renderer) {
     game.renderer.shadowMap.enabled = true;
     game.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -394,11 +401,17 @@ export function createCity(game, colliders, collision) {
       sky.update(dt); // nuages et soleil suivent la caméra
       if (OMBRES && OMBRES_TOUTES_LES > 1 && game.renderer && ++image % OMBRES_TOUTES_LES === 0) game.renderer.shadowMap.needsUpdate = true;
       if (stats) stats.update(dt);
+      if (ile && game.camera) { // sur l'île, la zone d'ombres suit le joueur (par pas de 5 m pour que les ombres ne tremblent pas)
+        const cam = game.camera.position;
+        const sx = Math.round(cam.x / 5) * 5, sz = Math.round(cam.z / 5) * 5;
+        sunLight.target.position.set(sx, 0, sz);
+        sunLight.position.set(sx + SUN_DIRECTION.x * 200, SUN_DIRECTION.y * 200, sz + SUN_DIRECTION.z * 200);
+      }
       temps += dt;
       if (temps > 0.25 && game.camera) { // quatre fois par seconde : on cache ce qui est trop loin
         temps = 0;
         const c = game.camera.position;
-        for (const [model, x, z, d2] of lointains) model.visible = (x - c.x) ** 2 + (z - c.z) ** 2 < d2;
+        for (const [model, x, z, d2] of lointains) model.visible = !!game.vueLibre || (x - c.x) ** 2 + (z - c.z) ** 2 < d2;
       }
     },
   };
