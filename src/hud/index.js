@@ -42,6 +42,67 @@ export function createHud(game) {
   let derniereVisee = null;
   let derniereDispersion = null;
 
+  // --- Mini-carte (radar) en haut à droite : les murs, les ennemis vivants (points rouges), toi au centre ---
+  // La carte tourne : ce que tu regardes est toujours vers le haut. Portée : 40 m.
+  const RADAR_TAILLE = 160;   // pixels
+  const RADAR_PORTEE = 40;    // mètres du centre au bord
+  const radar = document.createElement('canvas');
+  radar.width = radar.height = RADAR_TAILLE;
+  radar.style.cssText =
+    'position:absolute;right:16px;top:16px;width:' + RADAR_TAILLE + 'px;height:' + RADAR_TAILLE + 'px;' +
+    'border-radius:50%;border:2px solid rgba(255,255,255,0.7);box-shadow:0 0 6px #000;';
+  racine.append(radar);
+  const ctxRadar = radar.getContext ? radar.getContext('2d') : null; // absent hors navigateur (tests)
+
+  // r = { x, z, yaw } : position du joueur et direction du regard
+  function dessinerRadar(r) {
+    const ctx = ctxRadar;
+    if (!ctx) return;
+    const c = RADAR_TAILLE / 2;
+    const echelle = c / RADAR_PORTEE; // pixels par mètre
+    const cos = Math.cos(r.yaw), sin = Math.sin(r.yaw);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, RADAR_TAILLE, RADAR_TAILLE);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c, c, c, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(10,20,10,0.55)';
+    ctx.fillRect(0, 0, RADAR_TAILLE, RADAR_TAILLE);
+    // Murs et bâtiments : on dessine les boîtes du monde vues de dessus, la carte tournée autour du joueur
+    ctx.setTransform(
+      echelle * cos, echelle * sin, -echelle * sin, echelle * cos,
+      c - echelle * (cos * r.x - sin * r.z), c - echelle * (sin * r.x + cos * r.z)
+    );
+    ctx.fillStyle = 'rgba(190,200,190,0.45)';
+    const boites = game.world?.colliders ?? [];
+    for (const b of boites) {
+      if (b.max.x < r.x - RADAR_PORTEE || b.min.x > r.x + RADAR_PORTEE || b.max.z < r.z - RADAR_PORTEE || b.min.z > r.z + RADAR_PORTEE) continue;
+      ctx.fillRect(b.min.x, b.min.z, b.max.x - b.min.x, b.max.z - b.min.z);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Ennemis vivants à portée
+    ctx.fillStyle = '#ff3b3b';
+    for (const e of game.enemies?.list ?? []) {
+      if (!e.alive) continue;
+      const dx = e.object3D.position.x - r.x, dz = e.object3D.position.z - r.z;
+      const px = c + echelle * (cos * dx - sin * dz), py = c + echelle * (sin * dx + cos * dz);
+      if (Math.hypot(px - c, py - c) > c - 2) continue;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // Toi : un triangle blanc au centre, pointe vers le haut (= là où tu regardes)
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(c, c - 7);
+    ctx.lineTo(c + 5, c + 6);
+    ctx.lineTo(c - 5, c + 6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // --- Barre de vie (en bas à gauche) ---
   const blocVie = document.createElement('div');
   blocVie.style.cssText = 'position:absolute;left:24px;bottom:24px;width:220px;';
@@ -188,6 +249,12 @@ export function createHud(game) {
       if (cleVisee !== undefined && cleVisee !== derniereVisee) {
         derniereVisee = cleVisee;
         for (const b of viseur) b.style.opacity = String(cleVisee < 0 ? 0 : 1 - 0.8 * cleVisee);
+      }
+      // Radar : caché quand on regarde dans la lunette du sniper
+      if (etat.radar) {
+        const cache = niveauLunette > 0.05;
+        if (radar.style.display !== (cache ? 'none' : 'block')) radar.style.display = cache ? 'none' : 'block';
+        if (!cache) dessinerRadar(etat.radar);
       }
       // Lunette : apparaît en fondu quand la visée est presque complète
       const opaciteLunette = Math.max(0, Math.min(1, (niveauLunette - 0.5) / 0.4));

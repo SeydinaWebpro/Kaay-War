@@ -104,7 +104,7 @@ export function createPlayer(game) {
         weapons.ajouterMunitions();
         hud.flashMunitions();
       }
-      hud.update({ vie: this.health, ...weapons.getState() });
+      hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState() });
     },
   };
 
