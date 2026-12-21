@@ -187,6 +187,29 @@ export const ARMES = [
         [0.04, 0.06, 0.25, 0, 0.12, -0.1],   // lunette
       ]),
   },
+  {
+    nom: 'Revolver',
+    degats: 45,           // 3 balles pour un bot (100 de vie)
+    delai: 0.55,
+    automatique: false,
+    tailleChargeur: 6,
+    reserveDepart: 24,
+    dureeRecharge: 2.2,
+    recul: 1.6,
+    modeleId: 'r8_revolver',
+    fovVisee: 58,
+    dispersion: 0.002,
+    dispersionParTir: 0.025,
+    dispersionMax: 0.04,
+    dispersionRetour: 0.06,
+    position: [0.2, -0.2, -0.55],
+    bouche: [0, 0.068, -0.15],
+    creerModele: () =>
+      modele(0x2b2b2b, [
+        [0.04, 0.07, 0.28, 0, 0.03, 0],      // canon et barillet
+        [0.035, 0.12, 0.07, 0, -0.05, 0.1],  // crosse
+      ]),
+  },
 ];
 
 // Les armes avec lesquelles on commence (et on réapparaît), une par place : touches 1 et 2.

@@ -22,6 +22,8 @@ const DEPART = [
   ['Mitrailleuse lourde', 47, -38],
   ['Fusil d’assaut', -27, -60],
   ['Fusil d’assaut', 28, 54],
+  ['Revolver', -38, -6],
+  ['Revolver', 37, 10],
 ];
 
 export function createPickups(game) {
