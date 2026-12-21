@@ -3,6 +3,7 @@
 // arrive ; si le chargement échoue, il reste une capsule. Dans les deux cas il respecte CONTRACT.md :
 // object3D, alive, takeDamage(amount, info).
 import { voitLaCible } from './vision.js';
+import { RAYON, HAUTEUR_BOT, HAUTEUR_MARCHE } from './dimensions.js';
 
 const VIE_MAX = 100;
 const DUREE_FLASH = 0.1; // secondes pendant lesquelles le bot devient rouge quand il est touché
@@ -13,9 +14,6 @@ const HAUTEUR_YEUX = 1.6; // hauteur des yeux du bot au-dessus de ses pieds (mè
 
 const VITESSE_MARCHE = 3; // mètres par seconde
 const DISTANCE_ARRET = 5; // le bot s'arrête à cette distance du joueur (en mètres)
-const RAYON = 0.4; // "épaisseur" du bot pour les collisions (vu du dessus : un cercle)
-const HAUTEUR_BOT = 1.85; // mètres
-const HAUTEUR_MARCHE = 0.3; // un obstacle plus bas que ça (sol, bordure) ne bloque pas le bot
 const DISTANCE_MIN_BOTS = 2 * RAYON; // deux bots ne se rapprochent pas à moins de 0,8 m l'un de l'autre
 
 const DEGATS_TIR = 10; // points de vie retirés au joueur à chaque tir
@@ -24,6 +22,15 @@ const DELAI_REACTION = 0.5; // secondes avant le premier tir, une fois le joueur
 const PORTEE_TIR = 6; // mètres
 const ANGLE_TIR = 0.3; // radians (≈ 17°) : le bot ne tire que s'il regarde à peu près vers le joueur
 const DUREE_ECLAIR = 0.1; // secondes pendant lesquelles la visière devient blanche à chaque tir
+
+// Chasse : le bot qui ne voit pas le joueur suit un chemin (calculé par navigation.js) pour le rejoindre.
+const DELAI_RECALCUL = 1; // secondes entre deux recherches de chemin (le joueur bouge)
+const DELAI_RECALCUL_MIN = 0.4; // même si le joueur a beaucoup bougé, pas de nouvelle recherche avant ce délai
+const DEPLACEMENT_RECALCUL = 4; // le joueur a bougé de plus de 4 m depuis la dernière recherche : on recalcule plus tôt
+const DELAI_FIN_DE_CHEMIN = 0.3; // arrivé au bout du chemin sans voir le joueur : on recherche de nouveau après ce délai
+const DISTANCE_POINT = 0.35; // un point du chemin est "atteint" à moins de 35 cm
+let graine = 0; // petit "hasard" déterministe pour que les bots ne cherchent pas tous leur chemin à la même image
+const variation = () => 0.8 + 0.4 * (graine = (graine + 0.6180339887) % 1); // entre 0,8 et 1,2
 
 // position : THREE.Vector3 (au sol)
 // onDeath(enemy) : appelée une seule fois, au moment où le bot meurt
@@ -59,6 +66,11 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   let flash = 0; // temps restant (en secondes) pendant lequel le bot reste rouge
   let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
   let attente = DELAI_REACTION; // temps restant avant le prochain tir
+  // Chasse
+  let chemin = null; // les points à suivre ({ x, z }), ou null
+  let indexChemin = 0; // le prochain point à atteindre
+  let delaiChemin = 0; // temps restant avant la prochaine recherche de chemin
+  const cibleDuChemin = { x: 0, z: 0 }; // où était le joueur quand le chemin a été calculé
   const yeux = { x: 0, y: 0, z: 0 }; // position des yeux, recalculée à chaque image
   // Rempli quand le personnage est arrivé : { animator, materiaux, couleurs, materialInvisible, eclairTir }
   let modele = null;
@@ -89,7 +101,8 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     // cible : THREE.Vector3 (position du joueur), ou undefined.
     // colliders : liste de THREE.Box3 (obstacles fournis par le monde de B).
     // autres : liste des ennemis du jeu (le bot lui-même et les morts sont ignorés).
-    update(dt, cible, colliders, autres) {
+    // nav : (facultatif) la navigation (voir navigation.js). Sans elle, un bot qui ne voit pas le joueur reste sur place.
+    update(dt, cible, colliders, autres, nav = null) {
       const x0 = object3D.position.x; // pour mesurer la vitesse réelle de cette image
       const z0 = object3D.position.z;
       if (flash > 0) {
@@ -108,12 +121,20 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
       const voisins = autres ?? [];
       if (cible && voit(cible, obstacles)) {
         tournerVers(cible, dt);
-        avancerVers(cible, dt, obstacles, voisins);
+        if (nav && distanceA(cible) > DISTANCE_ARRET && !nav.segmentLibre(x0, z0, cible.x, cible.z)) {
+          // Il voit le joueur mais son corps accrocherait un coin sur la ligne droite : il passe par un chemin
+          // (et continue de regarder le joueur).
+          suivreChemin(cible, dt, obstacles, voisins, nav, false);
+        } else {
+          oublierLeChemin(); // la ligne droite est libre : plus besoin du chemin
+          avancerVers(cible, dt, obstacles, voisins);
+        }
         attaquer(cible, dt);
       } else {
-        // Il ne voit pas le joueur : il ne bouge pas et ne tire pas (pour l'instant, il ne
-        // le cherche pas non plus). Quand il le reverra, il aura un temps de réaction.
+        // Il ne voit pas le joueur : il ne tire pas. Quand il le reverra, il aura un temps de réaction.
         attente = Math.max(attente, DELAI_REACTION);
+        if (cible && nav) suivreChemin(cible, dt, obstacles, voisins, nav, true); // il le cherche
+        else oublierLeChemin(); // pas de joueur, ou pas de navigation : il reste sur place
       }
 
       animer(dt, Math.hypot(object3D.position.x - x0, object3D.position.z - z0));
@@ -236,10 +257,70 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     const mx = (dx / distance) * pas;
     const mz = (dz / distance) * pas;
 
-    // On essaie l'axe X puis l'axe Z séparément : si un seul est bloqué,
-    // le bot continue sur l'autre et glisse le long du mur.
+    faireUnPas(mx, mz, colliders, voisins);
+  }
+
+  // Déplace le bot de (mx, mz). On essaie l'axe X puis l'axe Z séparément : si un seul est bloqué,
+  // le bot continue sur l'autre et glisse le long du mur.
+  function faireUnPas(mx, mz, colliders, voisins) {
+    const pos = object3D.position;
     if (!toucheUnObstacle(pos.x + mx, pos.z, colliders) && !percuteUnBot(pos.x + mx, pos.z, voisins)) pos.x += mx;
     if (!toucheUnObstacle(pos.x, pos.z + mz, colliders) && !percuteUnBot(pos.x, pos.z + mz, voisins)) pos.z += mz;
+  }
+
+  // Distance (à plat) entre le bot et la cible.
+  function distanceA(cible) {
+    return Math.hypot(cible.x - object3D.position.x, cible.z - object3D.position.z);
+  }
+
+  // Efface le chemin : à la prochaine recherche (s'il reperd le joueur), il cherche tout de suite.
+  function oublierLeChemin() {
+    chemin = null;
+    delaiChemin = 0;
+  }
+
+  // Cherche le joueur : le bot suit un chemin qui contourne les obstacles, et le recalcule régulièrement
+  // (le joueur bouge). nav.chemin() peut répondre "plus tard" quand trop de bots cherchent en même temps :
+  // dans ce cas le bot garde son ancien chemin et réessaie à l'image suivante.
+  function suivreChemin(cible, dt, colliders, voisins, nav, orienter) {
+    const pos = object3D.position;
+    delaiChemin -= dt;
+    const joueurAEnBouge = chemin ? Math.hypot(cible.x - cibleDuChemin.x, cible.z - cibleDuChemin.z) > DEPLACEMENT_RECALCUL : false;
+    // On cherche un chemin quand le délai est écoulé (au départ il vaut 0 : première recherche tout de suite),
+    // ou plus tôt si le joueur a beaucoup bougé. Sans chemin et avant la fin du délai, le bot attend.
+    const recalculer = delaiChemin <= 0 || (chemin !== null && joueurAEnBouge && delaiChemin <= DELAI_RECALCUL - DELAI_RECALCUL_MIN);
+    if (recalculer) {
+      const reponse = nav.chemin(pos, cible);
+      if (reponse.etat === 'ok') {
+        chemin = reponse.points;
+        indexChemin = 0;
+        cibleDuChemin.x = cible.x;
+        cibleDuChemin.z = cible.z;
+        delaiChemin = DELAI_RECALCUL * variation();
+      } else if (reponse.etat === 'aucun') {
+        chemin = null; // la cible est inatteignable : il attend un peu avant de réessayer
+        delaiChemin = DELAI_RECALCUL;
+        return;
+      }
+      // 'plus_tard' : on garde l'ancien chemin (s'il y en a un) et on réessaie à l'image suivante.
+    }
+    if (!chemin) return;
+
+    // On passe les points déjà atteints.
+    while (indexChemin < chemin.length && Math.hypot(chemin[indexChemin].x - pos.x, chemin[indexChemin].z - pos.z) < DISTANCE_POINT) indexChemin += 1;
+    if (indexChemin >= chemin.length) {
+      chemin = null; // arrivé : si le joueur n'est toujours pas en vue, on recherche bientôt
+      delaiChemin = Math.min(delaiChemin, DELAI_FIN_DE_CHEMIN);
+      return;
+    }
+
+    const but = chemin[indexChemin];
+    const dx = but.x - pos.x;
+    const dz = but.z - pos.z;
+    const distance = Math.hypot(dx, dz);
+    if (orienter) tournerVers(but, dt); // en chemin sans voir le joueur, il regarde où il va
+    const pas = Math.min(VITESSE_MARCHE * dt, distance);
+    faireUnPas((dx / distance) * pas, (dz / distance) * pas, colliders, voisins);
   }
 
   // Tire sur le joueur : il faut qu'il soit vivant, à portée, et que le bot le regarde.

@@ -114,6 +114,102 @@ export const ARMES = [
         [0.05, 0.05, 0.5, 0, 0.04, -0.45],  // canon
       ]),
   },
+  {
+    nom: 'Fusil d’assaut',
+    degats: 16,
+    delai: 0.1,
+    automatique: true,
+    tailleChargeur: 30,
+    reserveDepart: 90,
+    dureeRecharge: 2,
+    recul: 0.5,
+    modeleId: 'aac_honey_badger',
+    fovVisee: 48,
+    dispersion: 0.003,
+    dispersionParTir: 0.008,
+    dispersionMax: 0.05,
+    dispersionRetour: 0.05,
+    position: [0.2, -0.2, -0.6],
+    bouche: [0, 0.047, -0.35],
+    creerModele: () =>
+      modele(0x4a4a3a, [
+        [0.07, 0.14, 0.5, 0, 0, 0],         // corps
+        [0.04, 0.04, 0.4, 0, 0.04, -0.4],   // canon
+        [0.05, 0.15, 0.07, 0, -0.13, 0.05], // chargeur
+      ]),
+  },
+  {
+    nom: 'Mitrailleuse lourde',
+    degats: 12,
+    delai: 0.08,
+    automatique: true,
+    tailleChargeur: 100,  // un gros chargeur, mais un long rechargement
+    reserveDepart: 200,
+    dureeRecharge: 4.5,
+    recul: 0.7,
+    modeleId: 'negev_ng7',
+    fovVisee: 50,
+    dispersion: 0.005,
+    dispersionParTir: 0.007,
+    dispersionMax: 0.06,
+    dispersionRetour: 0.05,
+    position: [0.22, -0.22, -0.65],
+    bouche: [0, 0.002, -0.5],
+    creerModele: () =>
+      modele(0x2a2a2a, [
+        [0.09, 0.16, 0.7, 0, 0, 0],          // corps
+        [0.05, 0.05, 0.5, 0, 0.04, -0.55],   // canon
+        [0.12, 0.12, 0.12, 0, -0.14, 0.05],  // boîte de munitions
+      ]),
+  },
+  {
+    nom: 'Sniper',
+    degats: 100,          // un bot a 100 de vie : un seul tir suffit
+    delai: 1.4,
+    automatique: false,
+    tailleChargeur: 5,
+    reserveDepart: 15,
+    dureeRecharge: 3,
+    recul: 2.5,
+    modeleId: 'cheytac_m200',
+    fovVisee: 14,         // gros zoom
+    lunette: true,        // en visée : vue à travers une lunette (cercle noir autour, voir hud)
+    dispersion: 0.012,    // imprécis sans viser, précis avec la lunette (la visée divise par 2)
+    dispersionParTir: 0.02,
+    dispersionMax: 0.03,
+    dispersionRetour: 0.04,
+    position: [0.2, -0.2, -0.65],
+    bouche: [0.034, 0.045, -0.6],
+    creerModele: () =>
+      modele(0x3a3a2a, [
+        [0.07, 0.12, 0.8, 0, 0, 0],          // corps
+        [0.035, 0.035, 0.6, 0, 0.04, -0.6],  // long canon
+        [0.04, 0.06, 0.25, 0, 0.12, -0.1],   // lunette
+      ]),
+  },
+  {
+    nom: 'Revolver',
+    degats: 45,           // 3 balles pour un bot (100 de vie)
+    delai: 0.55,
+    automatique: false,
+    tailleChargeur: 6,
+    reserveDepart: 24,
+    dureeRecharge: 2.2,
+    recul: 1.6,
+    modeleId: 'r8_revolver',
+    fovVisee: 58,
+    dispersion: 0.002,
+    dispersionParTir: 0.025,
+    dispersionMax: 0.04,
+    dispersionRetour: 0.06,
+    position: [0.2, -0.2, -0.55],
+    bouche: [0, 0.068, -0.15],
+    creerModele: () =>
+      modele(0x2b2b2b, [
+        [0.04, 0.07, 0.28, 0, 0.03, 0],      // canon et barillet
+        [0.035, 0.12, 0.07, 0, -0.05, 0.1],  // crosse
+      ]),
+  },
 ];
 
 // Les armes avec lesquelles on commence (et on réapparaît), une par place : touches 1 et 2.

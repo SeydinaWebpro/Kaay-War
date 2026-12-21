@@ -3,6 +3,7 @@
 // Utilisé pour l'arme en main (index.js) et l'arme posée au sol (pickups.js).
 import * as THREE from 'three';
 import { loadModel, MODELS } from '../world/models.js';
+import './modeles.js'; // enregistre nos modèles (revolver, caisse) dans le catalogue
 
 // quandReel(reel, bouche) est appelée une fois, si le vrai modèle s'est chargé.
 // `bouche` = [x, y, z] du bout du canon dans le repère du modèle (ou null).

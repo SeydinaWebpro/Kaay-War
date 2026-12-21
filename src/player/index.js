@@ -25,6 +25,13 @@ export function createPlayer(game) {
   const soins = createSoins(game); // trousses de soins posées dans la ville
   const munitions = createMunitions(game); // caisses de munitions posées dans la ville
 
+  // Sensibilité de la souris choisie par le joueur : mémorisée dans le navigateur (si possible).
+  const CLE_SENSIBILITE = 'kaaywar.sensibilite';
+  try {
+    const memorisee = Number(localStorage.getItem(CLE_SENSIBILITE));
+    if (memorisee > 0) look.setReglage(memorisee);
+  } catch { /* stockage indisponible : on garde la valeur normale */ }
+
   let depuisMort = 0;        // secondes écoulées depuis la mort
   let consigneAffichee = false;
 
@@ -37,6 +44,18 @@ export function createPlayer(game) {
       return this.health <= 0;
     },
     getPosition: () => game.camera.position.clone(),
+
+    // --- Pour les menus (Claude C) ---
+    // Sensibilité de la souris : multiplicateur (1 = normal, de 0,2 à 3). Mémorisée pour la prochaine fois.
+    setSensibilite(valeur) {
+      const v = look.setReglage(valeur);
+      try { localStorage.setItem(CLE_SENSIBILITE, String(v)); } catch { /* pas grave */ }
+      return v;
+    },
+    getSensibilite: () => look.getReglage(),
+    // Capture / libère la souris. lockPointer() doit être appelée depuis un clic (ex. le bouton « Jouer »).
+    lockPointer: () => look.lock(),
+    unlockPointer: () => look.unlock(),
 
     takeDamage(amount) {
       if (this.dead) return; // un joueur mort ne prend plus de dégâts
@@ -104,7 +123,7 @@ export function createPlayer(game) {
         weapons.ajouterMunitions();
         hud.flashMunitions();
       }
-      hud.update({ vie: this.health, ...weapons.getState() });
+      hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState() });
     },
   };
 

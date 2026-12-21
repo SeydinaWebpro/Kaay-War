@@ -87,7 +87,7 @@ Triangles = total du fichier d'origine. « Prêt » = converti, avec son id.
 | Skyscrapers collection tall building Low-poly 3D model 1 | 121 179 | **prêt** (`city_tower_1` à `city_tower_9`) | découpé en 9 immeubles de 6 000 à 8 000 triangles, chacun avec son lot |
 
 ## La carte « ville » (`src/world/city.js`)
-Quadrillage de rues, trottoirs surélevés, passages piétons, place centrale dégagée où apparaissent joueur et bots, 12 lots (9 tours + entrepôt), véhicules posés au milieu des rues et garés le long des trottoirs, lampadaires, arbres, barrières de béton (environ 2 millions de triangles ; `VEHICULES_LOURDS = false` dans `city.js` retire le BMW et le HIMARS). Sans les modèles (version publiée), des blocs gris les remplacent. Interrupteur `CARTE` dans `src/world/index.js` (`'ville'` ou `'arene'`).
+Quadrillage de rues (largeur 14 m), place centrale dégagée où apparaissent joueur et bots, 12 lots (9 tours + entrepôt), véhicules en couverture, barrières de béton. Sans les modèles (version publiée), des blocs gris les remplacent. Interrupteur `CARTE` dans `src/world/index.js` (`'ville'` ou `'arene'`).
 
 ## À savoir
 - Les modèles lourds (HIMARS, moto standard, BMW E30 : 691 000 triangles, Soldat sci-fi 02) sont convertis tels quels : un seul exemplaire chacun, jamais pour des bots.
@@ -98,3 +98,106 @@ Quadrillage de rues, trottoirs surélevés, passages piétons, place centrale d�
 - Neo (Matrix) et Blaze Fielding (Streets of Rage) sont des personnages protégés : à ne jamais publier.
 - Tous ces modèles viennent de la même source (DesireFX), licences non vérifiées : ils restent dans `public/models/private/`.
 - Les modèles de plus de 100 000 triangles sont à alléger avant usage ; un bot en a besoin d'au plus 30 000.
+
+
+## Lot 2 (venu du dépôt Kaay-War-Assets)
+| Nom | Triangles | Statut | Remarque |
+|---|---|---|---|
+| Clé à molette et tournevis | 4 144 | **prêt** (`wrench`) | deux outils dans le même fichier |
+| Four fait main | 1 700 | **prêt** (`hand_made_furnace`) |  |
+| Charrette médiévale | 1 960 | **prêt** (`medieval_dray`) | les brancards (côté cheval) vers l'avant +Z |
+| Ordinateur portable cyberpunk | 7 921 | **prêt** (`cyberpunk_laptop`) |  |
+| Adolescent en sweat | 16 530 | **prêt** (`teenager_hoodie`) | pose en T  statique |
+| Game Boy rétro | 16 028 | **prêt** (`gameboy_retro`) |  |
+| Saleen GT4 2020 (course) | 98 306 | **prêt** (`saleen_gt4`) | 98 000 triangles : lourd |
+| Navire de soutien MBK 161 | 32 774 | **prêt** (`ship_support_mbk161`) | 30 m ; sens de l'avant à vérifier |
+| Véhicule militaire blindé | 34 543 | **prêt** (`military_car`) | sens de l'avant à vérifier |
+| Camion Citroën T-45 | 29 045 | **prêt** (`citroen_t45_truck`) | gris (sans texture) |
+| Nain stylisé | 19 588 | **prêt** (`stylized_dwarf`) | statique |
+| AK-28 (concept) | 5 954 | **prêt** (`ak28_concept`) |  |
+| Pistolet-mitrailleur Altered Carbon | 4 539 | **prêt** (`altered_carbon_gun`) |  |
+| Bane Brawny | 14 226 | **prêt** (`bane_brawny`) | statique ; personnage protégé (Batman) : usage local |
+| Fille cartoon | 32 647 | **prêt** (`cartoon_girl`) | statique |
+| Lada 1200 (VAZ 2101) | 20 186 | **prêt** (`lada_1200`) | sens de l'avant à vérifier |
+| Gundam (mécha ailé) | 29 354 | **prêt** (`gundam_maneuvering`) | 2 6 m ; protégé (Gundam) : usage local |
+| Gilet militaire | 3 896 | **prêt** (`military_vest`) |  |
+| Casque post-apocalyptique | 9 722 | **prêt** (`post_apocalyptic_helmet`) |  |
+| RE-45 Auto (pistolet) | 3 564 | **prêt** (`re45_auto`) | personnage/arme protégée (Apex Legends) : usage local |
+| Homme (modèle de base nu) | 45 584 | **prêt** (`male_base_mesh`) | statique  sans habits |
+| Tireuse Red Moon (sniper) | 38 543 | **prêt** (`red_moon_sniper`) | posée sur un disque de socle (non retiré) |
+| Console sci-fi Archie | 39 648 | **prêt** (`scifi_console_archie`) |  |
+| Panneau de contrôle sci-fi V27 | 9 112 | **prêt** (`scifi_controller_v27`) |  |
+| Drone sci-fi | 33 678 | **prêt** (`scifi_drone_01`) |  |
+| Panneau de contrôle sci-fi V12 | 17 128 | **prêt** (`scifi_controller_v12`) |  |
+| Oscilloscope soviétique | 5 784 | **prêt** (`soviet_oscilloscope`) | face avant vers +Z |
+| Robot distributeur (mécha) | 38 035 | **prêt** (`vending_robot_mech`) | face vers +Z |
+| Chevalier-empereur en armure | 16 172 | **prêt** (`villain_armor_knight`) | statique |
+
+Dossiers : `weapons/`, `vehicles/`, `characters/`, `equipment/`, `props/` (dans `public/models/private/`).
+
+
+## Lot 3 (dépôt Kaay-War-Assets)
+| Nom | Triangles | Statut | Remarque |
+|---|---|---|---|
+| Androïde féminin (Droid) | 23 466 | **prêt** (`droid_android`) | statique |
+| Ingénieur Gorgona | 13 427 | **prêt** (`gorgona_engineer`) | personnage allongé au sol (couché)  statique |
+| Mécha lourd (Heavy Lifter) | 280 949 | **prêt** (`heavy_lifter_mech`) | lourd (281 000 triangles  12 Mo) ; gris  sans texture ; 4 m de haut ; un seul exemplaire |
+| MP7 (pistolet-mitrailleur) | 10 855 | **prêt** (`mp7_smg`) | protégé (marque) : usage local |
+| Mad Max Interceptor | 42 835 | **prêt** (`mad_max_interceptor`) | noire ; film protégé : usage local |
+| Renault 4CV 1960 (rouillée) | 37 383 | **prêt** (`renault_4cv_1960`) | sens de l'avant à vérifier |
+
+
+## Lot 4 (dépôt Kaay-War-Assets)
+| Nom | Triangles | Statut | Remarque |
+|---|---|---|---|
+| Revolver PROKO .357 Magnum | 30 064 | **prêt** (`revolver_proko357`) |  |
+| Agente sci-fi (femme) | 26 094 | **prêt** (`sci_fi_girl_agent`) | statique |
+| Bus scolaire rouillé | 44 352 | **prêt** (`school_bus_rusty`) | sens de l'avant à vérifier |
+| Cirilla (The Witcher  fan art) | 131 282 | **prêt** (`cirilla_witcher`) | 131 000 triangles ; personnage protégé : usage local |
+| Soldat futuriste | 18 794 | **prêt** (`futuristic_soldier`) | statique |
+| Climatiseur extérieur | 5 832 | **prêt** (`ac_unit`) |  |
+| Gordon Freeman (Half-Life  fan art) | 79 036 | **prêt** (`gordon_freeman`) | personnage protégé : usage local |
+| Radical Firearms RF-15 | 85 489 | **prêt** (`rf15_rifle`) |  |
+| Liz (femme  batte de baseball) | 125 316 | **prêt** (`liz_base_mesh`) | 125 000 triangles |
+| Camion de pompiers ancien | 99 959 | **prêt** (`vintage_fire_truck`) | gris (sans texture) |
+| Jante Volk Racing 21C | 129 300 | **prêt** (`volk_racing_rim`) | roue seule  129 000 triangles |
+| Tracteur Peterbilt | 19 448 | **prêt** (`peterbilt_truck`) |  |
+| Pompe à essence ancienne | 3 992 | **prêt** (`vintage_gas_pump`) | face avant vers +Z |
+| Cyber-ninja | 130 880 | **prêt** (`cyber_ninja`) | 131 000 triangles |
+| Fusil à plasma (DOOM) | 34 898 | **prêt** (`doom_plasma_rifle`) | sens du canon à vérifier ; protégé : usage local |
+| Desert Runner (véhicule à 6 roues) | 34 853 | **prêt** (`desert_runner`) | sens de l'avant à vérifier |
+| Guerrière (épée) | 63 038 | **prêt** (`girl_warrior`) | statique |
+| Robot lourd blindé | 86 676 | **prêt** (`heavy_armored_robot`) | statique |
+| Mitrailleuses M60 sur trépied | 134 332 | **prêt** (`m60_tripods`) | 2 exemplaires dans le même fichier ; 134 000 triangles |
+| Mitrailleur couché au sol | 28 842 | **prêt** (`machine_gunner_lying`) | personnage allongé  statique |
+| Mini UZI | 14 011 | **prêt** (`mini_uzi`) |  |
+| Antenne satellite portable MS077 | 98 786 | **prêt** (`satellite_antenna_ms077`) |  |
+| Fusil de précision | 17 817 | **prêt** (`precision_rifle`) |  |
+| Revolver R8 | 60 384 | **prêt** (`r8_revolver`) | 2 exemplaires (paire) ; sens à vérifier |
+| Console informatique sci-fi | 25 458 | **prêt** (`console_computer_base3`) |  |
+| Robot sci-fi 01 | 70 900 | **prêt** (`scifi_robot_01`) | statique |
+| Fusil sci-fi VSS | 47 398 | **prêt** (`scifi_vss`) |  |
+| Mécha sci-fi 00 | 53 636 | **prêt** (`scifi_mech_00`) | statique |
+| Casque sci-fi | 20 612 | **prêt** (`scifi_helmet`) |  |
+| Table stylisée sci-fi | 200 044 | **prêt** (`scifi_stylized_table`) | 200 000 triangles : lourd |
+| Pack d'animaux stylisés (vache  zèbre…) | 176 916 | **prêt** (`stylized_animals_pack`) | 177 000 triangles ; animaux regroupés dans un seul fichier |
+| Avion AV-8B Harrier II | 39 666 | **prêt** (`harrier_av8b`) | 14 m ; nez vers +Z |
+| Ancien ordinateur | 45 563 | **prêt** (`vintage_pc`) |  |
+| Camionnette vintage | 31 296 | **prêt** (`vintage_van`) |  |
+
+Non convertis : Soviet Ural 4320 (fichier .fbx seul, pas d'.obj), Rock Cliff (package Unity), Sig Sauer P320 (modèle démonté en pièces séparées).
+
+
+## Lot 5 (dépôt Kaay-War-Assets)
+| Nom | Triangles | Statut | Remarque |
+|---|---|---|---|
+| Mitrailleuse légère RPD (bipied) | 40 128 | **prêt** (`rpd_lmg`) |  |
+| Ambulance | 37 960 | **prêt** (`ambulance`) | avec brancard ; sens de l'avant à vérifier |
+| Fourgon anti-émeute cyberpunk | 86 585 | **prêt** (`cyberpunk_riot_van`) | 87 000 triangles ; sens de l'avant à vérifier |
+| Restomod34 JetVette (voiture de sport) | 243 957 | **prêt** (`restomod34_jetvette`) | lourd (244 000 triangles  9 Mo) : un seul exemplaire |
+| Esther  mercenaire | 93 247 | **prêt** (`esther_mercenary_girl`) | statique |
+| Gamer Girl (casque audio) | 49 208 | **prêt** (`gamer_girl`) | statique |
+| Combinaison spatiale Revival (couchée) | 87 767 | **prêt** (`revival_space_suit`) | personnage allongé  statique |
+| Soldat-robot militaire sci-fi | 136 516 | **prêt** (`scifi_military_robot_soldier`) | lourd (137 000 triangles) |
+
+Nehira : le nouveau fichier est cassé comme l'ancien (points écrasés) : toujours impossible. La moto « Сustom-bike » est la même que `custom_bike`.

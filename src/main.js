@@ -5,6 +5,7 @@ import { events } from './core/events.js';
 import { createWorld } from './world/index.js';
 import { createPlayer } from './player/index.js';
 import { createEnemies } from './enemies/index.js';
+import { installerPause } from './core/pause.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -21,6 +22,7 @@ const game = { THREE, scene, camera, renderer, events, world: null, player: null
 // En mode développement seulement : permet de tester dans la console du navigateur (ex. game.player.takeDamage(30)).
 if (import.meta.env.DEV) window.game = game;
 
+installerPause(game); // game.paused / game.pause() / game.resume() pour les menus
 game.world = createWorld(game);
 game.enemies = createEnemies(game);
 game.player = createPlayer(game);
@@ -36,9 +38,11 @@ resize();
 const clock = new THREE.Clock();
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.05); // secondes, plafonné
-  game.world.update(dt);
-  game.enemies.update(dt);
-  game.player.update(dt);
+  if (!game.paused) { // en pause : on redessine l'image, mais plus rien ne bouge
+    game.world.update(dt);
+    game.enemies.update(dt);
+    game.player.update(dt);
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

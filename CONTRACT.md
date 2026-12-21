@@ -96,10 +96,21 @@ Quand le joueur meurt, A émet `player:died`. Il affiche alors « Tu es mort » 
 
 ## 4. Les menus et modes (C)
 
-C décide comment démarrer, mettre en pause et terminer une partie.
-Si C a besoin que le joueur ou le monde se remette à zéro, C le demande
-à l'utilisateur et un événement `game:reset` sera ajouté ici au besoin.
-(Rien n'est prévu d'avance dans cette version.)
+C décide comment démarrer, mettre en pause et terminer une partie. A fournit ce dont un menu a besoin :
+
+| À appeler | Ce que ça fait |
+|---|---|
+| `game.pause()` / `game.resume()` | arrête / relance le jeu (le monde, les bots et le joueur ne bougent plus ; l'image reste affichée). `game.paused` dit l'état |
+| `game.player.lockPointer()` | capture la souris pour jouer. **À appeler depuis un clic** (ex. bouton « Jouer »), sinon le navigateur refuse |
+| `game.player.unlockPointer()` | libère la souris (pour cliquer dans un menu) |
+| `game.player.setSensibilite(x)` | sensibilité de la souris, de 0,2 à 3 (1 = normal). Renvoie la valeur retenue ; mémorisée dans le navigateur |
+| `game.player.getSensibilite()` | la valeur actuelle (pour un curseur de réglage) |
+| `game.player.rejouer()` | remet le joueur à zéro et émet `game:reset` |
+
+Menu de départ : mettre `game.pause()` dès le chargement ; sur « Jouer » : `game.resume()` puis `game.player.lockPointer()`.
+Menu pause : quand l'utilisateur appuie sur Échap, le navigateur libère la souris tout seul (événement `pointerlockchange` du `document`) : C affiche alors son menu et appelle `game.pause()`.
+Le menu doit être au-dessus de l'interface de A (`z-index` élevé) : l'interface de A est en `position:fixed` sans `z-index`.
+Si C a besoin d'autre chose, il le demande à l'utilisateur.
 
 ## 5. Événements (`game.events`)
 
@@ -110,6 +121,8 @@ Si C a besoin que le joueur ou le monde se remette à zéro, C le demande
 | `player:damaged` | A | `{ amount, health }` |
 | `player:died` | A | `{}` |
 | `game:reset` | A | `{}` — le joueur choisit de rejouer après sa mort : C retire les bots et remet les vagues à zéro |
+| `game:paused` | A | `{}` — le jeu vient d'être mis en pause (`game.pause()`) |
+| `game:resumed` | A | `{}` — le jeu repart (`game.resume()`) |
 | `enemy:killed` | C | `{ enemy }` |
 
 Pour ajouter un événement : l'ajouter à ce tableau (via l'utilisateur).

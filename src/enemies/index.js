@@ -4,15 +4,16 @@
 // Le mode de jeu est lancé ici : ça évite de toucher à main.js, qui est à Claude A.
 import { createEnemy } from './enemy.js';
 import { chargerPersonnage } from './apparence.js';
+import { creerNavigation } from './navigation.js';
 import { createWaves } from '../modes/waves.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
 
-// Endroits où les bots apparaissent (x, y, z), en mètres. PROVISOIRES : à remplacer quand on
-// saura où Claude B veut faire apparaître les bots (aujourd'hui son monde n'a qu'un seul point
-// d'apparition, celui du joueur). Choisis pour le monde de test actuel : un sol de 60 m × 60 m,
-// une caisse au centre, le joueur qui démarre en (0, 0, 8). Chacun voit le joueur au départ.
-// Le nombre de positions est aussi le nombre maximum de bots dans une vague.
-const POSITIONS_APPARITION = [
+// Où apparaissent les bots : les points d'apparition du monde de Claude B (world.spawnPoints). Le premier
+// est celui du joueur : on ne le prend pas, les suivants sont pour les bots (aujourd'hui 18 points, répartis
+// dans toute la ville). Le nombre de points est aussi le nombre maximum de bots dans une vague.
+// Si le monde n'en donne pas (ancienne arène d'essai : un seul point), on retombe sur ces 8 positions
+// de secours (x, y, z), choisies pour l'ancien monde de test (joueur en (0, 0, 8)).
+const POSITIONS_DE_SECOURS = [
   [4, 0, -2],
   [-9, 0, -5],
   [12, 0, 6],
@@ -23,6 +24,15 @@ const POSITIONS_APPARITION = [
   [-6, 0, 20],
 ];
 
+// Les positions des bots (x, y, z), lues dans le monde à chaque vague.
+function positionsDuMonde(game) {
+  const points = game.world?.spawnPoints;
+  const depuisLeMonde = Array.isArray(points)
+    ? points.slice(1).filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z)).map((p) => [p.x, Number.isFinite(p.y) ? p.y : 0, p.z])
+    : [];
+  return depuisLeMonde.length > 0 ? depuisLeMonde : POSITIONS_DE_SECOURS;
+}
+
 // Pour tester dans la console du navigateur (F12, avec "npm run dev"), "game" est fourni par main.js :
 //   game.enemies.list.slice().forEach((e) => e.takeDamage(100))  -> tue tous les bots
 //   game.enemies.mode.getState()                          -> vague, score, bots restants...
@@ -30,10 +40,14 @@ const POSITIONS_APPARITION = [
 //   game.player.takeDamage(30)                            -> le joueur est touché
 //   game.camera.position.set(-3, 1.7, 0)                  -> téléporte le joueur
 
-// Second paramètre facultatif (pour les tests) : { apparence } = la fonction qui charge le personnage des bots.
-export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
+// Second paramètre facultatif (pour les tests) :
+//   apparence : la fonction qui charge le personnage des bots
+//   chasse    : false = les bots qui ne voient pas le joueur restent sur place (comportement d'avant l'étape C10)
+export function createEnemies(game, { apparence = chargerPersonnage, chasse = true } = {}) {
   const { THREE } = game;
   const list = []; // les ennemis actuellement dans le jeu
+  // La navigation : elle lit les obstacles du monde (world.colliders) quand un bot en a besoin.
+  const nav = chasse ? creerNavigation(() => game.world?.colliders) : null;
 
   // Appelée par un bot quand il meurt : on le retire, puis on prévient (contrat : enemy:killed).
   function onKilled(enemy) {
@@ -59,7 +73,8 @@ export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
     events: game.events,
     list,
     spawnAt: ([x, y, z]) => spawn(new THREE.Vector3(x, y, z)),
-    positions: POSITIONS_APPARITION,
+    positions: () => positionsDuMonde(game),
+    joueur: () => game.player?.getPosition?.(), // pas d'apparition à moins de 10 m du joueur
   });
 
   // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, sans points ni
@@ -76,7 +91,9 @@ export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
     list,
     spawn,
     mode,
+    nav, // la navigation des bots (null si chasse: false)
     update(dt) {
+      nav?.debutImage(); // nouvelle image : les recherches de chemin recommencent à zéro
       mode.update(dt); // peut faire apparaître une vague
       // Le joueur est créé après les ennemis : on lit sa position à chaque image
       // (jamais à la création), une seule fois pour tous les bots.
@@ -85,7 +102,7 @@ export function createEnemies(game, { apparence = chargerPersonnage } = {}) {
       // Les obstacles viennent du monde de B (CONTRACT.md : world.colliders).
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
-      for (const enemy of list) enemy.update(dt, cible, colliders, list);
+      for (const enemy of list) enemy.update(dt, cible, colliders, list, nav);
       banner.update(mode.getState());
     },
   };

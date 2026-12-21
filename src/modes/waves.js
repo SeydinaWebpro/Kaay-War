@@ -10,13 +10,16 @@ const BOTS_EN_PLUS_PAR_VAGUE = 1; // chaque vague a un bot de plus que la préc�
 const POINTS_PAR_BOT = 100; // points gagnés à chaque bot tué
 const DELAI_PREMIERE_VAGUE = 5; // secondes avant la vague 1 (le temps de cliquer dans le jeu)
 const DELAI_ENTRE_VAGUES = 3; // secondes entre la mort du dernier bot et la vague suivante
+const DISTANCE_MIN_JOUEUR = 10; // mètres : un bot n'apparaît pas à moins de 10 m du joueur (sauf s'il n'y a pas d'autre endroit)
 
 // events    : le bus d'événements du jeu (game.events)
 // list      : la liste des ennemis vivants (enemies.list, tenue à jour par le gestionnaire)
 // spawnAt   : fonction([x, y, z]) qui fait apparaître un bot à cette position
-// positions : les endroits où les bots peuvent apparaître, au moins autant que le plus
-//             grand nombre de bots par vague (c'est aussi la limite : jamais plus de bots que de positions)
-export function createWaves({ events, list, spawnAt, positions }) {
+// positions : les endroits où les bots peuvent apparaître : une liste de [x, y, z], ou une fonction qui renvoie
+//             cette liste (lue à chaque vague). C'est aussi la limite : jamais plus de bots que de positions.
+// joueur    : (facultatif) fonction qui renvoie la position du joueur ({ x, z }), pour ne pas faire
+//             apparaître un bot juste à côté de lui
+export function createWaves({ events, list, spawnAt, positions, joueur = null }) {
   let vague = 0; // numéro de la dernière vague lancée (0 = aucune pour l'instant)
   let phase = 'pause'; // 'pause' : on attend la prochaine vague | 'en_cours' | 'fini'
   let resultat = null; // null tant que la partie n'est pas jouée jusqu'au bout | 'victoire' | 'defaite'
@@ -35,20 +38,37 @@ export function createWaves({ events, list, spawnAt, positions }) {
     resultat = 'defaite';
   });
 
-  function nombreDeBots(numeroVague) {
+  function nombreDeBots(numeroVague, nombrePositions) {
     const voulu = NB_BOTS_VAGUE_1 + (numeroVague - 1) * BOTS_EN_PLUS_PAR_VAGUE;
-    return Math.min(voulu, positions.length);
+    return Math.min(voulu, nombrePositions);
+  }
+
+  // Les positions de la vague, dans l'ordre où on les utilise.
+  // - On change de point de départ à chaque vague pour que les bots n'arrivent pas toujours des mêmes endroits.
+  // - On n'utilise jamais plus de positions qu'il y en a : deux bots d'une même vague n'apparaissent jamais au même endroit.
+  // - Les positions à moins de DISTANCE_MIN_JOUEUR du joueur passent en dernier (les plus éloignées d'abord) :
+  //   elles ne servent que s'il n'y a vraiment pas assez de positions plus loin.
+  function choisirPositions(toutes, numeroVague) {
+    const depart = ((numeroVague - 1) * 3) % toutes.length;
+    const ordre = toutes.map((_, i) => toutes[(depart + i) % toutes.length]);
+    const nombre = nombreDeBots(numeroVague, toutes.length);
+    const p = joueur ? joueur() : null;
+    if (!p) return ordre.slice(0, nombre);
+    const distance = (pos) => Math.hypot(pos[0] - p.x, pos[2] - p.z);
+    const loin = ordre.filter((pos) => distance(pos) >= DISTANCE_MIN_JOUEUR);
+    const pres = ordre.filter((pos) => distance(pos) < DISTANCE_MIN_JOUEUR).sort((a, b) => distance(b) - distance(a));
+    return [...loin, ...pres].slice(0, nombre);
   }
 
   function lancerVague() {
+    const toutes = typeof positions === 'function' ? positions() : positions;
+    if (!toutes || toutes.length === 0) { // aucun endroit où faire apparaître des bots : on ne lance rien (et on ne gagne pas gratuitement)
+      delai = 1;
+      return;
+    }
     vague += 1;
     phase = 'en_cours';
-    // On change de point de départ à chaque vague pour que les bots n'arrivent pas toujours
-    // des mêmes endroits. Comme on n'utilise jamais plus de positions qu'il y en a,
-    // deux bots d'une même vague n'apparaissent jamais au même endroit.
-    const depart = ((vague - 1) * 3) % positions.length;
-    const nombre = nombreDeBots(vague);
-    for (let i = 0; i < nombre; i++) spawnAt(positions[(depart + i) % positions.length]);
+    for (const position of choisirPositions(toutes, vague)) spawnAt(position);
   }
 
   return {

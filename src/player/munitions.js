@@ -2,6 +2,8 @@
 // On les ramasse en marchant dessus, seulement si une des armes portées n'a pas sa réserve pleine.
 // Elles réapparaissent plus tard.
 import * as THREE from 'three';
+import { loadModel } from '../world/models.js';
+import '../weapons/modeles.js'; // enregistre le modèle « supply_drop »
 
 const RAYON = 1.2;        // mètres : à quelle distance on la ramasse (à plat, vu de dessus)
 const DELAI_RETOUR = 40;  // secondes avant qu'une caisse utilisée réapparaisse
@@ -35,7 +37,20 @@ export function createMunitions(game) {
     const objet = creerCaisse();
     objet.position.set(x, HAUTEUR, z);
     game.scene.add(objet);
-    return { objet, x, z, actif: true, attente: 0, phase: Math.random() * Math.PI * 2 };
+    const caisse = { objet, x, z, actif: true, attente: 0, phase: Math.random() * Math.PI * 2, reel: false };
+    // Quand le vrai modèle (palette sous bâche) est chargé : il remplace la boîte, posé sur le sol, sans tourner.
+    // S'il est absent (autre PC, site publié), la boîte verte reste.
+    loadModel('supply_drop')
+      .then((modele) => {
+        modele.traverse((o) => { o.frustumCulled = false; });
+        while (objet.children.length) objet.remove(objet.children[0]); // on enlève la boîte
+        objet.add(modele);
+        objet.rotation.y = Math.random() * Math.PI * 2;
+        objet.position.y = 0;
+        caisse.reel = true;
+      })
+      .catch((erreur) => console.info('Modèle « supply_drop » absent ou illisible (on garde la boîte) :', erreur.message));
+    return caisse;
   });
 
   return {
@@ -53,8 +68,10 @@ export function createMunitions(game) {
           }
           continue;
         }
-        c.objet.rotation.y += dt * 1.5;
-        c.objet.position.y = HAUTEUR + Math.sin(temps * 2 + c.phase) * 0.05;
+        if (!c.reel) { // la boîte de secours tourne et flotte ; le vrai modèle reste posé au sol
+          c.objet.rotation.y += dt * 1.5;
+          c.objet.position.y = HAUTEUR + Math.sin(temps * 2 + c.phase) * 0.05;
+        }
         if (peutPrendre && !prise && Math.hypot(c.x - x, c.z - z) <= RAYON) {
           prise = true;
           c.actif = false;
