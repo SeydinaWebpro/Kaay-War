@@ -196,7 +196,7 @@ export const ARMES = [
     reserveDepart: 24,
     dureeRecharge: 2.2,
     recul: 1.6,
-    modeleId: 'r8_revolver',
+    modeleId: 'r8_solo',
     fovVisee: 58,
     dispersion: 0.002,
     dispersionParTir: 0.025,
@@ -208,6 +208,78 @@ export const ARMES = [
       modele(0x2b2b2b, [
         [0.04, 0.07, 0.28, 0, 0.03, 0],      // canon et barillet
         [0.035, 0.12, 0.07, 0, -0.05, 0.1],  // crosse
+      ]),
+  },
+  {
+    nom: 'AK-28',
+    degats: 22,
+    delai: 0.13,
+    automatique: true,
+    tailleChargeur: 25,
+    reserveDepart: 75,
+    dureeRecharge: 2.4,
+    recul: 0.9,           // fait mal mais « saute » : il faut tirer par courtes rafales
+    modeleId: 'ak28_concept',
+    fovVisee: 50,
+    dispersion: 0.004,
+    dispersionParTir: 0.012,
+    dispersionMax: 0.07,
+    dispersionRetour: 0.05,
+    position: [0.2, -0.2, -0.65],
+    bouche: [-0.013, 0.061, -0.425],
+    creerModele: () =>
+      modele(0x4a3a2a, [
+        [0.07, 0.14, 0.55, 0, 0, 0],         // corps
+        [0.04, 0.04, 0.4, 0, 0.04, -0.45],   // canon
+        [0.05, 0.16, 0.08, 0, -0.14, 0.05],  // chargeur
+      ]),
+  },
+  {
+    nom: 'Mini UZI',
+    degats: 8,
+    delai: 0.055,         // très rapide
+    automatique: true,
+    tailleChargeur: 30,
+    reserveDepart: 120,
+    dureeRecharge: 1.5,
+    recul: 0.3,
+    modeleId: 'mini_uzi',
+    fovVisee: 62,
+    dispersion: 0.008,    // peu précise, même à l'arrêt
+    dispersionParTir: 0.006,
+    dispersionMax: 0.07,
+    dispersionRetour: 0.06,
+    position: [0.2, -0.2, -0.5],
+    bouche: [-0.006, 0.081, -0.225],
+    creerModele: () =>
+      modele(0x2a2a2a, [
+        [0.06, 0.12, 0.3, 0, 0, 0],          // corps
+        [0.035, 0.035, 0.15, 0, 0.03, -0.22],// canon
+        [0.04, 0.14, 0.05, 0, -0.13, 0.03],  // chargeur-poignée
+      ]),
+  },
+  {
+    nom: 'Fusil de précision',
+    degats: 50,           // 2 balles pour un bot
+    delai: 0.45,
+    automatique: false,
+    tailleChargeur: 10,
+    reserveDepart: 30,
+    dureeRecharge: 2.5,
+    recul: 1.3,
+    modeleId: 'precision_rifle',
+    fovVisee: 30,         // zoom moyen (pas de lunette : réservée au Sniper)
+    dispersion: 0.004,
+    dispersionParTir: 0.03,
+    dispersionMax: 0.05,
+    dispersionRetour: 0.05,
+    position: [0.2, -0.2, -0.7],
+    bouche: [-0.014, 0.102, -0.55],
+    creerModele: () =>
+      modele(0x3a4a3a, [
+        [0.07, 0.13, 0.7, 0, 0, 0],          // corps
+        [0.035, 0.035, 0.5, 0, 0.05, -0.55], // long canon
+        [0.04, 0.05, 0.2, 0, 0.11, -0.05],   // optique
       ]),
   },
 ];

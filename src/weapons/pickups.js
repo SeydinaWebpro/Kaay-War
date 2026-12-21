@@ -19,11 +19,24 @@ const DEPART = [
   ['Sniper', -54, -40],
   ['Sniper', 50, 40],
   ['Mitrailleuse lourde', -54, 40],
-  ['Mitrailleuse lourde', 47, -38],
+  ['Mitrailleuse lourde', 44, -37],
   ['Fusil d’assaut', -27, -60],
-  ['Fusil d’assaut', 28, 54],
+  ['Fusil d’assaut', 28, 52],
   ['Revolver', -38, -6],
   ['Revolver', 37, 10],
+  ['AK-28', -60, 1],
+  ['AK-28', 62, -12],
+  ['Mini UZI', -20, 40],
+  ['Mini UZI', 19, -40],
+  ['Fusil de précision', -39, -26],
+  ['Fusil de précision', 41, 26],
+  // Le reste de la Grande Île : une ou deux armes par zone (positions vérifiées sur la vraie carte)
+  ['Fusil de précision', -30, -110],   // nord : forêt et camp
+  ['Mitrailleuse lourde', 130, 0],     // est : port
+  ['Sniper', -30, 143],                // sud : base militaire
+  ['AK-28', 23, 150],                  // sud : base militaire
+  ['Fusil à pompe', -120, -20],        // ouest : ferme
+  ['Mini UZI', -130, 40],              // ouest : ferme
 ];
 
 export function createPickups(game) {

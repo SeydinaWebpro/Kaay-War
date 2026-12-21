@@ -301,6 +301,7 @@ export function createWeapons(game, options = {}) {
       reserve: arme().reserve,
       rechargement: recharge > 0,
       visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
+      lunette: arme().def.lunette ? niveauVisee : 0, // > 0 : le HUD dessine la lunette (sniper)
       dispersion: dispersionActuelle(arme()), // écart du prochain tir en radians (le viseur s'ouvre avec)
       invite,          // ex. « E : ramasser Fusil à pompe » (vide si rien à portée)
     }),
@@ -347,6 +348,8 @@ export function createWeapons(game, options = {}) {
       niveauVisee += Math.max(-pas, Math.min(pas, cible - niveauVisee));
       appliquerFov();
       const v = niveauVisee;
+      // Arme à lunette en pleine visée : on regarde à travers la lunette (dessinée par le HUD), l'arme disparaît
+      a.modele.visible = !(a.def.lunette && v > 0.85);
       // Position de l'arme en visée : au centre (x = 0), un peu plus haut. `positionVisee` dans la
       // définition de l'arme peut la régler à la main ([droite, haut, devant]).
       const pv = a.def.positionVisee ?? [0, a.base.y + 0.07, a.base.z + 0.05];
