@@ -5,6 +5,7 @@ import { createWeapons } from '../weapons/index.js';
 import { createHud } from '../hud/index.js';
 import { createSoins } from './soins.js';
 import { createMunitions } from './munitions.js';
+import { createSon } from '../core/son.js';
 
 const HAUTEUR_YEUX = 1.7;
 const VIE_MAX = 100;
@@ -17,8 +18,10 @@ export function createPlayer(game) {
   const look = createLook(game.camera, game.renderer.domElement);
   const movement = createMovement(game.camera, look, spawn.y, game.world);
   const hud = createHud(game);
+  const son = createSon(); // sons fabriqués par le navigateur (pas de fichiers)
   const weapons = createWeapons(game, {
-    onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
+    son,
+    onHit: (ennemi, estMort) => { hud.marqueurTouche(estMort); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
   const FOV_DEFAUT = game.camera.fov;
@@ -45,6 +48,8 @@ export function createPlayer(game) {
     if (memorisee > 0) look.setReglage(memorisee);
   } catch { /* stockage indisponible : on garde la valeur normale */ }
 
+  let distancePas = 0;
+  const dernierPas = { x: game.camera.position.x, y: game.camera.position.y, z: game.camera.position.z };
   let depuisMort = 0;        // secondes écoulées depuis la mort
   let consigneAffichee = false;
 
@@ -76,6 +81,10 @@ export function createPlayer(game) {
     },
     getChampVision: () => baseFov,
     getChampVisionDefaut: () => FOV_DEFAUT,
+    // Volume des sons, de 0 (muet) à 1. Retourne la valeur retenue ; mémorisé.
+    setVolume: (v) => son.setVolume(v),
+    getVolume: () => son.getVolume(),
+    getVolumeDefaut: () => son.getVolumeDefaut(),
     // Radar (mini-carte) affiché ou caché. Mémorisé.
     setRadar(visible) {
       radarAffiche = !!visible;
@@ -92,6 +101,7 @@ export function createPlayer(game) {
       if (this.dead) return; // un joueur mort ne prend plus de dégâts
       this.health = Math.max(0, this.health - amount);
       game.events.emit('player:damaged', { amount, health: this.health });
+      son.jouer(this.health === 0 ? 'mort' : 'degats');
       if (this.health === 0) {
         movement.setDead(true);
         weapons.setActif(false);
@@ -137,6 +147,17 @@ export function createPlayer(game) {
         }
       }
       movement.update(dt);
+      // Bruit de pas : un pas tous les 2,4 m parcourus au sol (silence à l'arrêt, en l'air et accroupi)
+      if (!this.dead) {
+        const c = game.camera.position;
+        const d = Math.hypot(c.x - dernierPas.x, c.z - dernierPas.z);
+        const auSol = Math.abs(c.y - dernierPas.y) < 0.05;
+        if (auSol && !movement.isCrouching() && d < 2) {
+          distancePas += d;
+          if (distancePas >= 2.4) { distancePas = 0; son.jouer('pas'); }
+        }
+        dernierPas.x = c.x; dernierPas.y = c.y; dernierPas.z = c.z;
+      }
       weapons.update(dt);
       // Visée : la souris et la marche ralentissent avec le zoom
       const etatArme = weapons.getState();
@@ -148,11 +169,13 @@ export function createPlayer(game) {
       if (soin > 0) {
         this.heal(soin);
         hud.flashSoin();
+        son.jouer('soin');
       }
       // Caisses de munitions : on les ramasse en marchant dessus, si une arme n'a pas sa réserve pleine
       if (munitions.update(dt, pos.x, pos.z, !this.dead && weapons.peutRecevoirMunitions())) {
         weapons.ajouterMunitions();
         hud.flashMunitions();
+        son.jouer('munitions');
       }
       hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState() });
     },

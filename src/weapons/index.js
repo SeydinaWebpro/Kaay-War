@@ -97,6 +97,8 @@ export function createWeapons(game, options = {}) {
   let recul = 0;       // 1 juste après un tir, redescend vers 0
   let flashRestant = 0; // temps restant d'affichage du flash de tir
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
+  const son = options.son ?? null;
+  let sonVideJoue = false; // le « clic » d'arme vide ne se répète pas en boucle
   let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
   const verrouille = () => document.pointerLockElement === canvas;
@@ -106,6 +108,7 @@ export function createWeapons(game, options = {}) {
     const a = arme();
     if (recharge > 0 || a.chargeur === a.def.tailleChargeur || a.reserve === 0) return;
     recharge = a.def.dureeRecharge;
+    son?.jouer('recharge');
   }
 
   function finirRecharge() {
@@ -120,6 +123,7 @@ export function createWeapons(game, options = {}) {
     armes[courante].modele.visible = false;
     courante = numero;
     armes[courante].modele.visible = true;
+    son?.jouer('changement');
     recharge = 0; // changer d'arme annule un rechargement en cours
     delai = DELAI_CHANGEMENT;
     recul = 0;
@@ -166,8 +170,10 @@ export function createWeapons(game, options = {}) {
     if (possedee) {
       possedee.reserve += item.chargeur + item.reserve;
       pickups.retirer(item);
+      son?.jouer('ramasser');
       return;
     }
+    son?.jouer('ramasser');
     const ancienne = remplacerPlace(courante, item.def, item.chargeur, item.reserve);
     pickups.retirer(item);
     const { x, z } = pointDeLacher();
@@ -211,6 +217,7 @@ export function createWeapons(game, options = {}) {
   function tir() {
     const a = arme();
     a.chargeur -= 1;
+    son?.jouer('tir', { puissance: Math.min(1, a.def.degats / 100 + (a.def.plombs ? 0.4 : 0)), grave: a.def.plombs ? 0.9 : Math.min(1, a.def.degats / 100) });
     delai = a.def.delai;
     recul = 1;
     // Flash à la bouche du canon : taille un peu différente à chaque tir
@@ -330,9 +337,11 @@ export function createWeapons(game, options = {}) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();
+          else if (a.reserve === 0) { if (!sonVideJoue) { son?.jouer('vide'); sonVideJoue = true; } }
           else demarrerRecharge(); // chargeur vide : on recharge tout seul
         }
       }
+      if (!enTrain && !clic) sonVideJoue = false;
       clic = false; // un clic ne compte que pour l'image où il a lieu
 
       // Armes au sol : elles tournent ; si l'une est à portée, on l'indique à l'écran
