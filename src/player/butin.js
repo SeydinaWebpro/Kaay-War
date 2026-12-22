@@ -27,7 +27,7 @@ function creerBoiteSimple() {
   return g;
 }
 
-export function createButin(game, { prendreArme, ajouterMunitions, soigner, son } = {}) {
+export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } = {}) {
   const boites = []; // { objet, x, z, contenu: [{ type, ... }], age }
   let ouverte = null;
 
@@ -63,7 +63,7 @@ export function createButin(game, { prendreArme, ajouterMunitions, soigner, son 
 
   const libelle = (o) =>
     o.type === 'arme' ? `${o.def.nom}  (${o.chargeur} / ${o.reserve})` :
-    o.type === 'munitions' ? 'Munitions pour tes armes' : `Trousse de soins (+${o.pv})`;
+    o.type === 'munitions' ? 'Lot de munitions (pour le sac)' : `Kit médical (+${o.pv}, pour le sac)`;
 
   function afficher() {
     if (!ouverte) { panneau.style.display = 'none'; return; }
@@ -129,9 +129,10 @@ export function createButin(game, { prendreArme, ajouterMunitions, soigner, son 
     if (!ouverte) return false;
     const o = ouverte.contenu[i];
     if (!o) return false;
+    // Kits et munitions vont dans le sac ; si le sac est plein, l'objet reste dans la boîte
     if (o.type === 'arme') prendreArme?.(o.def, o.chargeur, o.reserve);
-    else if (o.type === 'munitions') ajouterMunitions?.();
-    else if (o.type === 'soin') soigner?.(o.pv);
+    else if (o.type === 'munitions') { if (ajouterLot && !ajouterLot()) return false; }
+    else if (o.type === 'soin') { if (ajouterKit && !ajouterKit()) return false; }
     ouverte.contenu.splice(i, 1);
     son?.jouer('ramasser');
     if (ouverte.contenu.length === 0) retirerBoite(ouverte);

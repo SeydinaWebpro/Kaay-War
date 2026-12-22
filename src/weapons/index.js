@@ -260,6 +260,8 @@ export function createWeapons(game, options = {}) {
   return {
     listePickups: () => pickups.liste(),
     prendreArme,
+    // Pour le sac : [{ nom, chargeur, reserve, courante }]
+    listeArmes: () => armes.map((a, i) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, courante: i === courante })),
     // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
     setFovBase(v) {
       fovBase = v;

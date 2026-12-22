@@ -7,6 +7,7 @@ import { createSoins } from './soins.js';
 import { createMunitions } from './munitions.js';
 import { createSon } from '../core/son.js';
 import { createButin } from './butin.js';
+import { createSac } from './sac.js';
 
 const HAUTEUR_YEUX = 1.7;
 const VIE_MAX = 100;
@@ -30,8 +31,26 @@ export function createPlayer(game) {
   const butin = createButin(game, {
     son,
     prendreArme: (def, chargeur, reserve) => weapons.prendreArme(def, chargeur, reserve),
-    ajouterMunitions: () => { weapons.ajouterMunitions(); hud.flashMunitions(); },
+    ajouterLot: () => sac.ajouterLot(),
+    ajouterKit: () => sac.ajouterKit(),
+  });
+  // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
+  const sac = createSac(game, {
+    son,
+    vieMax: VIE_MAX,
+    vieActuelle: () => player.health,
+    estMort: () => player.dead,
     soigner: (pv) => { player.heal(pv); hud.flashSoin(); },
+    ajouterMunitions: () => { weapons.ajouterMunitions(); hud.flashMunitions(); },
+    peutRecevoirMunitions: () => weapons.peutRecevoirMunitions(),
+    listeArmes: () => weapons.listeArmes(),
+    bloquerTir: (bloque) => weapons.setActif(!bloque && !player.dead),
+  });
+  document.addEventListener('keydown', (e) => {
+    if (document.pointerLockElement !== game.renderer.domElement || player.dead || game.paused) return;
+    if (e.code === 'Tab') { e.preventDefault?.(); sac.basculer(); }
+    else if (e.code === 'KeyH') sac.utiliserKit();
+    else if (e.code === 'KeyG') sac.utiliserLot();
   });
   document.addEventListener('keydown', (e) => {
     if (e.code === 'KeyE' && document.pointerLockElement === game.renderer.domElement && !player.dead) butin.basculer(game.camera.position.x, game.camera.position.z);
@@ -118,6 +137,7 @@ export function createPlayer(game) {
     getPosition: () => game.camera.position.clone(),
     // Pour la carte (touche M) : emplacements des objets ramassables.
     objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
+    sac, // sac à dos : sac.etat() = { kits, lots }
     butin, // boîtes de butin des ennemis morts : butin.liste(), butin.poser(x, z)
 
     // --- Pour les menus (Claude C) ---
@@ -155,6 +175,7 @@ export function createPlayer(game) {
     takeDamage(amount) {
       if (this.dead) return; // un joueur mort ne prend plus de dégâts
       this.health = Math.max(0, this.health - amount);
+      sac.annulerSoin(); // être touché interrompt le soin (le kit n'est pas perdu)
       game.events.emit('player:damaged', { amount, health: this.health });
       son.jouer(this.health === 0 ? 'mort' : 'degats');
       sonTirEnnemi();
@@ -180,6 +201,7 @@ export function createPlayer(game) {
       soins.reset();
       munitions.reset();
       butin.reset();
+      sac.reset();
       hud.ecranMort(false);
     },
 
@@ -234,18 +256,12 @@ export function createPlayer(game) {
       movement.setVisee(etatArme.visee > 0.5);
       // Trousses de soins : on les ramasse en marchant dessus, si on a perdu de la vie
       const pos = game.camera.position;
-      const soin = soins.update(dt, pos.x, pos.z, !this.dead && this.health < VIE_MAX);
-      if (soin > 0) {
-        this.heal(soin);
-        hud.flashSoin();
-        son.jouer('soin');
-      }
+      // Les trousses du sol vont dans le sac (si la place le permet)
+      if (soins.update(dt, pos.x, pos.z, !this.dead && sac.peutAjouterKit()) > 0) sac.ajouterKit();
       // Caisses de munitions : on les ramasse en marchant dessus, si une arme n'a pas sa réserve pleine
-      if (munitions.update(dt, pos.x, pos.z, !this.dead && weapons.peutRecevoirMunitions())) {
-        weapons.ajouterMunitions();
-        hud.flashMunitions();
-        son.jouer('munitions');
-      }
+      if (munitions.update(dt, pos.x, pos.z, !this.dead && sac.peutAjouterLot())) sac.ajouterLot();
+      sac.update(dt);
+      if (this.dead) sac.fermer();
       butin.update(dt, pos.x, pos.z);
       if (this.dead) butin.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
