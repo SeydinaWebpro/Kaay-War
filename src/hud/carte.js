@@ -1,7 +1,7 @@
-// Carte plein écran de la Grande Île (Claude A) : on l'ouvre avec la touche M.
+// Carte de la Grande Île (Claude A) : une fenêtre au milieu de l'écran, le monde du jeu reste visible autour. On l'ouvre avec la touche M.
 //   - la carte est vue de dessus, le nord (z négatif) est en haut ;
 //   - molette : zoom ; glisser : déplacer la carte ; clic : poser un repère (clic sur un repère : le retirer) ;
-//   - le jeu est mis en pause pendant que la carte est ouverte ; M, Échap ou « Fermer » la referment.
+//   - le jeu est mis en pause pendant que la carte est ouverte (la souris est libre, on ne peut pas viser) ; M, Échap ou « Fermer » la referment.
 // Les repères (8 au maximum) s'affichent aussi sur la mini-carte (le radar) : un losange jaune, collé au bord s'il est loin.
 // Ce fichier ne dessine que ce que le monde expose déjà (game.world.colliders). Les noms de zones et le lac viennent de
 // game.world.carte s'il existe (voir CONTRACT.md), sinon des valeurs par défaut qui décrivent la Grande Île actuelle.
@@ -9,6 +9,8 @@
 export const REPERES_MAX = 8;
 const ECHELLE_MAX = 10;        // pixels par mètre au zoom maximum
 const SEUIL_GLISSER = 4;       // pixels : en dessous, c'est un clic ; au-dessus, un déplacement
+const LARGEUR_CSS = 'min(62vw, 920px)'; // la fenêtre de la carte : le monde reste visible autour
+const HAUTEUR_CSS = 'min(70vh, 640px)';
 const RAYON_REPERE = 14;       // pixels : un clic aussi près d'un repère le retire
 
 // Ce qu'on affiche par défaut (décrit dans l'en-tête de src/world/island.js)
@@ -63,6 +65,7 @@ export function createCarte(game) {
   let canvas = null;
   let ctx = null;
   let barre = null;
+  let panneau = null; // la fenêtre de la carte
   let racine = null;
   let image = null; // requestAnimationFrame en cours
   let bornes = { minX: -190, maxX: 190, minZ: -190, maxZ: 190 };
@@ -89,8 +92,14 @@ export function createCarte(game) {
 
   function construire() {
     racine = document.createElement('div');
+    // La racine couvre l'écran mais laisse tout passer (pas de fond noir) : seul le panneau est actif.
     racine.style.cssText =
-      'position:fixed;inset:0;z-index:50;display:none;background:rgba(5,12,20,0.88);font-family:sans-serif;color:#fff;user-select:none;';
+      'position:fixed;inset:0;z-index:50;display:none;pointer-events:none;font-family:sans-serif;color:#fff;user-select:none;';
+    panneau = document.createElement('div');
+    panneau.style.cssText =
+      'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:' + LARGEUR_CSS + ';height:' + HAUTEUR_CSS + ';' +
+      'background:#0b1a26;border:2px solid rgba(255,255,255,0.65);border-radius:10px;overflow:hidden;' +
+      'box-shadow:0 6px 30px rgba(0,0,0,0.7);pointer-events:auto;';
     canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;';
     ctx = canvas.getContext ? canvas.getContext('2d') : null;
@@ -98,13 +107,13 @@ export function createCarte(game) {
     barre = document.createElement('div');
     barre.style.cssText =
       'position:absolute;left:0;right:0;top:0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;' +
-      'background:rgba(0,0,0,0.55);font-size:15px;';
+      'background:rgba(0,0,0,0.6);font-size:15px;box-sizing:border-box;';
     const titre = document.createElement('b');
     titre.textContent = 'Carte de la Grande Île';
     titre.style.cssText = 'font-size:18px;margin-right:12px;color:#ffd34d;';
     const aide = document.createElement('span');
-    aide.textContent = 'Molette : zoom · Glisser : déplacer · Clic : poser ou retirer un repère · M ou Échap : fermer';
-    aide.style.cssText = 'opacity:0.85;flex:1;min-width:260px;';
+    aide.textContent = 'Molette : zoom · Glisser : déplacer · Clic : poser/retirer un repère · M ou Échap : fermer';
+    aide.style.cssText = 'opacity:0.85;flex:1;min-width:220px;font-size:13px;';
     const bouton = (texte, action) => {
       const b = document.createElement('button');
       b.textContent = texte;
@@ -119,16 +128,19 @@ export function createCarte(game) {
       bouton('Effacer les repères', () => { reperes.length = 0; dessiner(); }),
       bouton('Fermer', () => fermer())
     );
-    racine.append(canvas, barre);
+    panneau.append(canvas, barre);
+    racine.append(panneau);
     document.body.append(racine);
 
     canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      appui = { px: e.clientX, py: e.clientY, cx: vue.cx, cz: vue.cz, glisse: false };
+      const [lx, ly] = local(e);
+      appui = { px: lx, py: ly, cx: vue.cx, cz: vue.cz, glisse: false };
     });
     document.addEventListener('mousemove', (e) => {
       if (!ouverte || !appui) return;
-      const dx = e.clientX - appui.px, dy = e.clientY - appui.py;
+      const [lx, ly] = local(e);
+      const dx = lx - appui.px, dy = ly - appui.py;
       if (!appui.glisse && Math.hypot(dx, dy) < SEUIL_GLISSER) return;
       appui.glisse = true;
       vue.cx = appui.cx - dx / vue.echelle;
@@ -141,26 +153,36 @@ export function createCarte(game) {
       const a = appui;
       appui = null;
       if (!a.glisse) {
-        basculerRepere(reperes, vue, e.clientX, e.clientY);
+        const [lx, ly] = local(e);
+        basculerRepere(reperes, vue, lx, ly);
         dessiner();
       }
     });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault?.();
-      zoomerVers(vue, e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2, echelleMin);
+      const [lx, ly] = local(e);
+      zoomerVers(vue, lx, ly, e.deltaY < 0 ? 1.2 : 1 / 1.2, echelleMin);
       garder(vue, bornes);
       dessiner();
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault?.());
   }
 
-  function ajuster() { // taille de l'écran -> taille du dessin (net sur les écrans haute résolution)
-    const l = globalThis.innerWidth || 1280, h = globalThis.innerHeight || 720;
+  // Position de la souris dans la carte (et non dans la fenêtre du navigateur)
+  function local(e) {
+    const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  function ajuster() { // taille du panneau -> taille du dessin (net sur les écrans haute résolution)
+    const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    const l = r && r.width > 0 ? r.width : Math.min((globalThis.innerWidth || 1280) * 0.62, 920);
+    const h = r && r.height > 0 ? r.height : Math.min((globalThis.innerHeight || 720) * 0.7, 640);
     const dpr = globalThis.devicePixelRatio || 1;
     vue.largeur = l; vue.hauteur = h;
     canvas.width = Math.round(l * dpr); canvas.height = Math.round(h * dpr);
     // L'île entière tient dans l'écran (avec de la place pour la barre du haut)
-    echelleMin = Math.min(l / (bornes.maxX - bornes.minX + 40), (h - 80) / (bornes.maxZ - bornes.minZ + 40));
+    echelleMin = Math.min(l / (bornes.maxX - bornes.minX + 40), (h - 70) / (bornes.maxZ - bornes.minZ + 40));
   }
 
   function dessiner() {
@@ -227,9 +249,9 @@ export function createCarte(game) {
     ctx.restore();
     // Échelle : une barre de 100 m
     const barreM = 100 * e;
-    ctx.fillStyle = '#fff'; ctx.fillRect(20, vue.hauteur - 28, barreM, 3);
-    ctx.font = '13px sans-serif'; ctx.textAlign = 'left'; ctx.fillText('100 m', 20, vue.hauteur - 34);
-    ctx.fillText('Nord ↑', vue.largeur - 70, vue.hauteur - 20);
+    ctx.fillStyle = '#fff'; ctx.fillRect(14, vue.hauteur - 20, Math.min(barreM, vue.largeur - 100), 3);
+    ctx.font = '13px sans-serif'; ctx.textAlign = 'left'; ctx.fillText('100 m', 14, vue.hauteur - 26);
+    ctx.fillText('Nord ↑', vue.largeur - 64, vue.hauteur - 12);
   }
 
   function boucle() { // le jeu est en pause : la carte se redessine toute seule (un seul dessin par image)
@@ -247,7 +269,7 @@ export function createCarte(game) {
     joueur = { x: p.x, z: p.z, yaw: game.player?.look?.getYaw?.() ?? 0 };
     vue.echelle = echelleMin;
     vue.cx = (bornes.minX + bornes.maxX) / 2;
-    vue.cz = (bornes.minZ + bornes.maxZ) / 2;
+    vue.cz = (bornes.minZ + bornes.maxZ) / 2 - 24 / vue.echelle; // l'île est un peu descendue : la barre du haut ne la cache pas
     ouverte = true;
     // Ordre important : d'abord la pause, ensuite on libère la souris (le menu de C ignore alors le changement)
     game.pause();
