@@ -166,16 +166,21 @@ export function createWeapons(game, options = {}) {
   function ramasser() {
     const item = pickups.plusProche(game.camera.position.x, game.camera.position.z);
     if (!item) return;
-    const possedee = armes.find((a) => a.def === item.def);
+    pickups.retirer(item);
+    prendreArme(item.def, item.chargeur, item.reserve);
+  }
+
+  // Prend une arme (du sol ou d'une boîte de butin), en main sans la poser avant :
+  //  - même arme que l'une des nôtres : on prend seulement ses munitions ;
+  //  - sinon : elle remplace l'arme en main, qui tombe par terre avec ses munitions.
+  function prendreArme(def, chargeur, reserve) {
+    son?.jouer('ramasser');
+    const possedee = armes.find((a) => a.def === def);
     if (possedee) {
-      possedee.reserve += item.chargeur + item.reserve;
-      pickups.retirer(item);
-      son?.jouer('ramasser');
+      possedee.reserve += chargeur + reserve;
       return;
     }
-    son?.jouer('ramasser');
-    const ancienne = remplacerPlace(courante, item.def, item.chargeur, item.reserve);
-    pickups.retirer(item);
+    const ancienne = remplacerPlace(courante, def, chargeur, reserve);
     const { x, z } = pointDeLacher();
     pickups.poser(ancienne.def, ancienne.chargeur, ancienne.reserve, x, z);
   }
@@ -202,6 +207,7 @@ export function createWeapons(game, options = {}) {
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
     if (e.code === 'KeyR') demarrerRecharge();
+    if (options.clavierPris?.(e.code)) return; // une boîte de butin utilise E et les chiffres
     if (e.code === 'KeyE') ramasser();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
     const m = /^Digit(\d)$/.exec(e.code);
@@ -253,6 +259,7 @@ export function createWeapons(game, options = {}) {
 
   return {
     listePickups: () => pickups.liste(),
+    prendreArme,
     // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
     setFovBase(v) {
       fovBase = v;

@@ -6,6 +6,7 @@ import { createHud } from '../hud/index.js';
 import { createSoins } from './soins.js';
 import { createMunitions } from './munitions.js';
 import { createSon } from '../core/son.js';
+import { createButin } from './butin.js';
 
 const HAUTEUR_YEUX = 1.7;
 const VIE_MAX = 100;
@@ -21,9 +22,20 @@ export function createPlayer(game) {
   const son = createSon(); // sons fabriqués par le navigateur (pas de fichiers)
   const weapons = createWeapons(game, {
     son,
+    // Boîte ouverte : E et les chiffres lui appartiennent ; boîte fermée à portée : seulement E (ouvrir, pas ramasser par terre)
+    clavierPris: (code) => (butin.estOuverte() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && !!butin.plusProche(game.camera.position.x, game.camera.position.z)),
     onHit: (ennemi, estMort) => { hud.marqueurTouche(estMort); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
+  const butin = createButin(game, {
+    son,
+    prendreArme: (def, chargeur, reserve) => weapons.prendreArme(def, chargeur, reserve),
+    ajouterMunitions: () => { weapons.ajouterMunitions(); hud.flashMunitions(); },
+    soigner: (pv) => { player.heal(pv); hud.flashSoin(); },
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyE' && document.pointerLockElement === game.renderer.domElement && !player.dead) butin.basculer(game.camera.position.x, game.camera.position.z);
+  });
   const FOV_DEFAUT = game.camera.fov;
   let baseFov = game.camera.fov; // champ de vision normal (réglable)
   const FOV_MIN = 60, FOV_MAX = 110;
@@ -106,6 +118,7 @@ export function createPlayer(game) {
     getPosition: () => game.camera.position.clone(),
     // Pour la carte (touche M) : emplacements des objets ramassables.
     objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
+    butin, // boîtes de butin des ennemis morts : butin.liste(), butin.poser(x, z)
 
     // --- Pour les menus (Claude C) ---
     // Sensibilité de la souris : multiplicateur (1 = normal, de 0,2 à 3). Mémorisée pour la prochaine fois.
@@ -166,6 +179,7 @@ export function createPlayer(game) {
       weapons.setActif(true);
       soins.reset();
       munitions.reset();
+      butin.reset();
       hud.ecranMort(false);
     },
 
@@ -232,7 +246,10 @@ export function createPlayer(game) {
         hud.flashMunitions();
         son.jouer('munitions');
       }
-      hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState() });
+      butin.update(dt, pos.x, pos.z);
+      if (this.dead) butin.fermer();
+      const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
+      hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
 
