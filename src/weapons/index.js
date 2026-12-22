@@ -88,7 +88,7 @@ export function createWeapons(game, options = {}) {
     impacts.push({ mesh: m, vie: DUREE_IMPACT });
   }
 
-  const fovBase = game.camera.fov; // champ de vision normal (rétabli en sortant de la visée)
+  let fovBase = game.camera.fov; // champ de vision normal (rétabli en sortant de la visée)
   let visee = false;   // clic droit maintenu : on vise
   let niveauVisee = 0; // 0 = normal, 1 = visée complète (transition douce)
   let enTrain = false; // clic gauche maintenu
@@ -246,6 +246,11 @@ export function createWeapons(game, options = {}) {
 
   return {
     listePickups: () => pickups.liste(),
+    // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
+    setFovBase(v) {
+      fovBase = v;
+      if (niveauVisee === 0) appliquerFov();
+    },
     setActif(valeur) {
       actif = valeur;
       if (!valeur) {
