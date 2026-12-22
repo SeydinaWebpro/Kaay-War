@@ -60,6 +60,8 @@ export function createMunitions(game) {
   });
 
   return {
+    // Pour la carte : [{x, z, actif}]
+    liste: () => caisses.map((c) => ({ x: c.x, z: c.z, actif: c.actif })),
     // Appelée à chaque image. (x, z) = position du joueur ; peutPrendre = vivant et munitions pas pleines.
     // Renvoie true quand une caisse vient d'être ramassée.
     update(dt, x, z, peutPrendre) {

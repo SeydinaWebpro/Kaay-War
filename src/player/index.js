@@ -44,6 +44,8 @@ export function createPlayer(game) {
       return this.health <= 0;
     },
     getPosition: () => game.camera.position.clone(),
+    // Pour la carte (touche M) : emplacements des objets ramassables.
+    objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
 
     // --- Pour les menus (Claude C) ---
     // Sensibilité de la souris : multiplicateur (1 = normal, de 0,2 à 3). Mémorisée pour la prochaine fois.

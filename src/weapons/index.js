@@ -245,6 +245,7 @@ export function createWeapons(game, options = {}) {
   }
 
   return {
+    listePickups: () => pickups.liste(),
     setActif(valeur) {
       actif = valeur;
       if (!valeur) {

@@ -61,6 +61,8 @@ export function basculerRepere(reperes, vue, px, py) {
 
 export function createCarte(game) {
   const reperes = []; // { x, z } dans le monde
+  const afficher = { trousses: true, caisses: true, armes: true }; // objets montrés sur la carte
+  let objets = { trousses: [], caisses: [], armes: [] };
   let ouverte = false;
   let canvas = null;
   let ctx = null;
@@ -112,8 +114,18 @@ export function createCarte(game) {
     titre.textContent = 'Carte de la Grande Île';
     titre.style.cssText = 'font-size:18px;margin-right:12px;color:#ffd34d;';
     const aide = document.createElement('span');
-    aide.textContent = 'Molette : zoom · Glisser : déplacer · Clic : poser/retirer un repère · M ou Échap : fermer';
+    aide.textContent = 'Molette : zoom · Glisser : déplacer · Clic : repère · cases : objets · M ou Échap : fermer';
     aide.style.cssText = 'opacity:0.85;flex:1;min-width:220px;font-size:13px;';
+    const casePour = (cle, texte) => {
+      const l = document.createElement('label');
+      l.style.cssText = 'font-size:13px;cursor:pointer;white-space:nowrap;';
+      const c = document.createElement('input');
+      c.type = 'checkbox'; c.checked = true;
+      c.addEventListener('change', () => { afficher[cle] = c.checked; dessiner(); });
+      c.addEventListener('mousedown', (e) => e.stopPropagation());
+      l.append(c, ' ' + texte);
+      return l;
+    };
     const bouton = (texte, action) => {
       const b = document.createElement('button');
       b.textContent = texte;
@@ -124,6 +136,7 @@ export function createCarte(game) {
     };
     barre.append(
       titre, aide,
+      casePour('trousses', 'Soins'), casePour('caisses', 'Munitions'), casePour('armes', 'Armes'),
       bouton('Centrer sur moi', () => { vue.cx = joueur.x; vue.cz = joueur.z; dessiner(); }),
       bouton('Effacer les repères', () => { reperes.length = 0; dessiner(); }),
       bouton('Fermer', () => fermer())
@@ -225,6 +238,25 @@ export function createCarte(game) {
     ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
     for (const z of zones()) { const [zx, zy] = mondeVersEcran(vue, z.x, z.z); ctx.fillText(z.nom, zx, zy); }
     ctx.shadowBlur = 0;
+    // Objets ramassables (trousses, caisses, armes) : ceux déjà pris sont grisés
+    const etiquette = e > 4;
+    const icone = (liste, dessin, texteFn) => {
+      for (const o of liste) {
+        const [ox, oy] = mondeVersEcran(vue, o.x, o.z);
+        if (ox < -10 || oy < -10 || ox > vue.largeur + 10 || oy > vue.hauteur + 10) continue;
+        ctx.globalAlpha = o.actif === false ? 0.35 : 1;
+        dessin(ox, oy);
+        if (etiquette && texteFn) {
+          ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+          ctx.shadowColor = '#000'; ctx.shadowBlur = 3; ctx.fillText(texteFn(o), ox + 9, oy + 4); ctx.shadowBlur = 0;
+        }
+      }
+      ctx.globalAlpha = 1;
+    };
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#000';
+    if (afficher.armes) icone(objets.armes, (x, y) => { ctx.fillStyle = '#ff9a2e'; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }, (o) => o.nom);
+    if (afficher.caisses) icone(objets.caisses, (x, y) => { ctx.fillStyle = '#4f8a3c'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#ffd34d'; ctx.fillRect(x - 6, y - 1.5, 12, 3); }, () => 'Munitions');
+    if (afficher.trousses) icone(objets.trousses, (x, y) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#d22'; ctx.fillRect(x - 1.5, y - 5, 3, 10); ctx.fillRect(x - 5, y - 1.5, 10, 3); }, () => 'Soins');
     // Repères : une épingle jaune numérotée + la distance depuis toi
     ctx.textAlign = 'left';
     reperes.forEach((r, i) => {
@@ -267,6 +299,7 @@ export function createCarte(game) {
     ajuster();
     const p = game.camera.position;
     joueur = { x: p.x, z: p.z, yaw: game.player?.look?.getYaw?.() ?? 0 };
+    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [] };
     vue.echelle = echelleMin;
     vue.cx = (bornes.minX + bornes.maxX) / 2;
     vue.cz = (bornes.minZ + bornes.maxZ) / 2 - 24 / vue.echelle; // l'île est un peu descendue : la barre du haut ne la cache pas
