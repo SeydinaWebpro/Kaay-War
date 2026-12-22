@@ -8,6 +8,7 @@ import { createMunitions } from './munitions.js';
 import { createSon } from '../core/son.js';
 import { createButin } from './butin.js';
 import { createSac } from './sac.js';
+import { createVol, creerAvionDeTest } from './vol.js';
 
 const HAUTEUR_YEUX = 1.7;
 const VIE_MAX = 100;
@@ -44,8 +45,15 @@ export function createPlayer(game) {
     ajouterMunitions: () => { weapons.ajouterMunitions(); hud.flashMunitions(); },
     peutRecevoirMunitions: () => weapons.peutRecevoirMunitions(),
     listeArmes: () => weapons.listeArmes(),
-    bloquerTir: (bloque) => weapons.setActif(!bloque && !player.dead),
+    bloquerTir: (bloque) => weapons.setActif(!bloque && !player.dead && !vol.actif()),
   });
+  // Vol (bataille royale) : avion, chute libre, parachute, atterrissage
+  const vol = createVol(game, {
+    look, movement, son,
+    bloquerArmes: (bloque) => weapons.setActif(!bloque && !player.dead),
+    degats: (n) => player.takeDamage(n),
+  });
+  let avionTest = null;
   document.addEventListener('keydown', (e) => {
     if (document.pointerLockElement !== game.renderer.domElement || player.dead || game.paused) return;
     if (e.code === 'Tab') { e.preventDefault?.(); sac.basculer(); }
@@ -137,6 +145,19 @@ export function createPlayer(game) {
     getPosition: () => game.camera.position.clone(),
     // Pour la carte (touche M) : emplacements des objets ramassables.
     objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
+    // --- Bataille royale : vol (voir src/player/vol.js) ---
+    entrerAvion: (position) => vol.entrerAvion(position),
+    sauter: (x, y, z) => vol.sauter(x, y, z),
+    ouvrirParachute: () => vol.ouvrirParachute(),
+    estEnVol: () => vol.actif(),
+    phaseVol: () => vol.phase(),
+    // Pour essayer sans le mode de jeu : monte dans un avion invisible qui traverse l'île (console : game.player.avionDeTest())
+    avionDeTest() {
+      avionTest = creerAvionDeTest();
+      vol.annuler();
+      vol.entrerAvion(avionTest.position);
+      return avionTest;
+    },
     sac, // sac à dos : sac.etat() = { kits, lots }
     butin, // boîtes de butin des ennemis morts : butin.liste(), butin.poser(x, z)
 
@@ -180,6 +201,7 @@ export function createPlayer(game) {
       son.jouer(this.health === 0 ? 'mort' : 'degats');
       sonTirEnnemi();
       if (this.health === 0) {
+        vol.annuler();
         movement.setDead(true);
         weapons.setActif(false);
         depuisMort = 0;
@@ -202,6 +224,8 @@ export function createPlayer(game) {
       munitions.reset();
       butin.reset();
       sac.reset();
+      vol.annuler();
+      avionTest = null;
       hud.ecranMort(false);
     },
 
@@ -225,9 +249,14 @@ export function createPlayer(game) {
           hud.ecranMort(true, 'Appuie sur Entrée pour rejouer');
         }
       }
-      movement.update(dt);
+      const enVolAvant = vol.actif();
+      if (avionTest) avionTest.update(dt);
+      if (enVolAvant) vol.update(dt); else movement.update(dt);
       // Bruit de pas : un pas tous les 2,4 m parcourus au sol (silence à l'arrêt, en l'air et accroupi)
-      if (!this.dead) {
+      if (enVolAvant || vol.actif()) { // en vol : pas de pas ni d'atterrissage « de saut »
+        const c = game.camera.position;
+        dernierPas.x = c.x; dernierPas.y = c.y; dernierPas.z = c.z; enLair = false; distancePas = 0;
+      } else if (!this.dead) {
         const c = game.camera.position;
         const d = Math.hypot(c.x - dernierPas.x, c.z - dernierPas.z);
         const auSol = Math.abs(c.y - dernierPas.y) < 0.05;
