@@ -1,6 +1,9 @@
 // Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
+import { createCarte } from './carte.js';
+
 export function createHud(game) {
+  const carte = createCarte(game); // la grande carte (touche M) ; ses repères s'affichent aussi sur le radar
   const racine = document.createElement('div');
   racine.style.cssText =
     'position:fixed;inset:0;pointer-events:none;font-family:sans-serif;color:#fff;' +
@@ -52,6 +55,10 @@ export function createHud(game) {
     'position:absolute;right:16px;top:16px;width:' + RADAR_TAILLE + 'px;height:' + RADAR_TAILLE + 'px;' +
     'border-radius:50%;border:2px solid rgba(255,255,255,0.7);box-shadow:0 0 6px #000;';
   racine.append(radar);
+  const texteRepere = document.createElement('div'); // « Repère 2 : 143 m » sous la mini-carte
+  texteRepere.style.cssText = 'position:absolute;right:16px;top:' + (RADAR_TAILLE + 22) + 'px;width:' + RADAR_TAILLE + 'px;text-align:center;font-size:14px;color:#ffd34d;display:none;';
+  racine.append(texteRepere);
+  let dernierTexteRepere = null;
   const ctxRadar = radar.getContext ? radar.getContext('2d') : null; // absent hors navigateur (tests)
 
   // r = { x, z, yaw } : position du joueur et direction du regard
@@ -93,6 +100,16 @@ export function createHud(game) {
       ctx.fill();
     }
     ctx.restore();
+    // Repères posés sur la grande carte : un losange jaune ; s'il est trop loin, collé au bord du radar dans sa direction
+    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+    for (const rep of carte.reperes) {
+      const dx = rep.x - r.x, dz = rep.z - r.z;
+      let px = c + echelle * (cos * dx - sin * dz), py = c + echelle * (sin * dx + cos * dz);
+      const d = Math.hypot(px - c, py - c), maxi = c - 7;
+      if (d > maxi) { px = c + (px - c) * maxi / d; py = c + (py - c) * maxi / d; }
+      ctx.beginPath(); ctx.moveTo(px, py - 6); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 6); ctx.lineTo(px - 5, py); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
     // Toi : un triangle blanc au centre, pointe vers le haut (= là où tu regardes)
     ctx.fillStyle = '#fff';
     ctx.beginPath();
@@ -227,6 +244,7 @@ export function createHud(game) {
   let dernierIndex = null;
 
   return {
+    carte, // carte.ouvrir() / fermer() / estOuverte() / reperes
     flashDegats,
     flashSoin, // petit flash vert quand on est soigné
     flashMunitions, // petit flash jaune quand on prend des munitions
@@ -255,6 +273,13 @@ export function createHud(game) {
         const cache = niveauLunette > 0.05;
         if (radar.style.display !== (cache ? 'none' : 'block')) radar.style.display = cache ? 'none' : 'block';
         if (!cache) dessinerRadar(etat.radar);
+        const proche = carte.plusProche(etat.radar.x, etat.radar.z);
+        const texte = proche && !cache ? 'Repère ' + proche.numero + ' : ' + Math.round(proche.distance) + ' m' : '';
+        if (texte !== dernierTexteRepere) {
+          dernierTexteRepere = texte;
+          texteRepere.textContent = texte;
+          texteRepere.style.display = texte ? 'block' : 'none';
+        }
       }
       // Lunette : apparaît en fondu quand la visée est presque complète
       const opaciteLunette = Math.max(0, Math.min(1, (niveauLunette - 0.5) / 0.4));

@@ -13,6 +13,11 @@ const POINTS = [
   [-8, 12],
   [28, 2],
   [-28, 2],
+  // Le reste de la Grande Île (positions vérifiées sur la vraie carte)
+  [0, -100],   // nord : forêt
+  [125, 30],   // est : port
+  [40, 175],   // sud : base militaire
+  [-120, 10],  // ouest : ferme
 ];
 
 const matBlanc = new THREE.MeshStandardMaterial({ color: 0xf2f2f2 });

@@ -133,3 +133,15 @@ Pour ajouter un événement : l'ajouter à ce tableau (via l'utilisateur).
 - Étapes petites ; un commit Git après chaque étape validée.
 - Pas de fonctionnalité en avance sur le plan.
 - Les fichiers `index.js` marqués PLACEHOLDER sont remplacés par leur propriétaire.
+
+## Carte plein écran (touche M, par A)
+A dessine une carte 2D de toute la carte du monde (touche **M** : molette = zoom, glisser = déplacer, clic = poser un repère ; elle met le jeu en pause).
+Elle utilise `game.world.colliders` (petites boîtes = arbres/véhicules, grandes = bâtiments). Pour que les noms de zones et le lac soient justes,
+B peut ajouter à l'objet renvoyé par `createWorld` (facultatif ; sans cela A utilise des valeurs par défaut qui décrivent la Grande Île actuelle) :
+
+```js
+carte: {
+  zones: [{ nom: 'Port', x: 150, z: 0 }, /* ... */],   // nom affiché et centre de la zone (mètres)
+  lac: { x: -130, z: 140, rayon: 48 },                 // ou null s'il n'y a pas de lac
+}
+```
