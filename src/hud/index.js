@@ -243,7 +243,12 @@ export function createHud(game) {
   let dernierNom = null;
   let dernierIndex = null;
 
+  let radarVoulu = true; // réglage du joueur : radar affiché ou non
   return {
+    setRadarVisible(v) {
+      radarVoulu = !!v;
+      if (!radarVoulu) { radar.style.display = 'none'; texteRepere.textContent = ''; dernierTexteRepere = ''; }
+    },
     carte, // carte.ouvrir() / fermer() / estOuverte() / reperes
     flashDegats,
     flashSoin, // petit flash vert quand on est soigné
@@ -270,7 +275,7 @@ export function createHud(game) {
       }
       // Radar : caché quand on regarde dans la lunette du sniper
       if (etat.radar) {
-        const cache = niveauLunette > 0.05;
+        const cache = niveauLunette > 0.05 || !radarVoulu;
         if (radar.style.display !== (cache ? 'none' : 'block')) radar.style.display = cache ? 'none' : 'block';
         if (!cache) dessinerRadar(etat.radar);
         const proche = carte.plusProche(etat.radar.x, etat.radar.z);

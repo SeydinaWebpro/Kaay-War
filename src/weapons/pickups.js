@@ -72,6 +72,8 @@ export function createPickups(game) {
   return {
     poser,
     retirer,
+    // Pour la carte : [{nom, x, z}]
+    liste: () => items.map((i) => ({ nom: i.def.nom, x: i.x, z: i.z })),
     reset,
     // L'arme posée la plus proche de (x, z), à portée de main, ou null.
     plusProche(x, z) {

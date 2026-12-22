@@ -21,7 +21,20 @@ export function createPlayer(game) {
     onHit: (ennemi, estMort) => hud.marqueurTouche(estMort),
   });
 
-  const baseFov = game.camera.fov; // champ de vision normal
+  const FOV_DEFAUT = game.camera.fov;
+  let baseFov = game.camera.fov; // champ de vision normal (réglable)
+  const FOV_MIN = 60, FOV_MAX = 110;
+  const CLE_FOV = 'kaaywar.fov', CLE_RADAR = 'kaaywar.radar';
+  function appliquerFovBase(v) {
+    const f = Math.min(FOV_MAX, Math.max(FOV_MIN, Math.round(Number(v)) || baseFov));
+    baseFov = f;
+    weapons.setFovBase(f);
+    if (!(game.camera.fov === undefined)) { game.camera.fov = f; game.camera.updateProjectionMatrix?.(); }
+    return f;
+  }
+  let radarAffiche = true;
+  try { if (localStorage.getItem(CLE_RADAR) === '0') { radarAffiche = false; hud.setRadarVisible(false); } } catch { /* stockage indisponible */ }
+  try { const m = Number(localStorage.getItem(CLE_FOV)); if (m > 0) appliquerFovBase(m); } catch { /* stockage indisponible */ }
   const soins = createSoins(game); // trousses de soins posées dans la ville
   const munitions = createMunitions(game); // caisses de munitions posées dans la ville
 
@@ -44,6 +57,8 @@ export function createPlayer(game) {
       return this.health <= 0;
     },
     getPosition: () => game.camera.position.clone(),
+    // Pour la carte (touche M) : emplacements des objets ramassables.
+    objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
 
     // --- Pour les menus (Claude C) ---
     // Sensibilité de la souris : multiplicateur (1 = normal, de 0,2 à 3). Mémorisée pour la prochaine fois.
@@ -53,6 +68,22 @@ export function createPlayer(game) {
       return v;
     },
     getSensibilite: () => look.getReglage(),
+    // Champ de vision normal en degrés (de 60 à 110, normal = celui de la caméra au départ). Mémorisé.
+    setChampVision(valeur) {
+      const f = appliquerFovBase(valeur);
+      try { localStorage.setItem(CLE_FOV, String(f)); } catch { /* pas grave */ }
+      return f;
+    },
+    getChampVision: () => baseFov,
+    getChampVisionDefaut: () => FOV_DEFAUT,
+    // Radar (mini-carte) affiché ou caché. Mémorisé.
+    setRadar(visible) {
+      radarAffiche = !!visible;
+      hud.setRadarVisible(radarAffiche);
+      try { localStorage.setItem(CLE_RADAR, visible ? '1' : '0'); } catch { /* pas grave */ }
+      return !!visible;
+    },
+    getRadar: () => radarAffiche,
     // Capture / libère la souris. lockPointer() doit être appelée depuis un clic (ex. le bouton « Jouer »).
     lockPointer: () => look.lock(),
     unlockPointer: () => look.unlock(),

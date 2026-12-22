@@ -49,6 +49,8 @@ export function createSoins(game) {
   });
 
   return {
+    // Pour la carte : [{x, z, actif}]
+    liste: () => trousses.map((t) => ({ x: t.x, z: t.z, actif: t.actif })),
     // Appelée à chaque image. (x, z) = position du joueur ; peutSoigner = vivant et pas en pleine forme.
     // Renvoie le nombre de points de vie à donner (0 si aucune trousse n'est ramassée).
     update(dt, x, z, peutSoigner) {

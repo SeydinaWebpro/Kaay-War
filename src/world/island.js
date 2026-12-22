@@ -5,6 +5,7 @@
 // Tout est plat (y = 0) : les bots de Claude C marchent sur un sol plat. Les arbres, bâtiments, conteneurs, etc. sont des obstacles.
 // Les modèles 3D sont ceux du catalogue ; s'ils manquent, les formes simples (boîtes) restent.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCity } from './city.js';
 import { loadModel, MODELS } from './models.js';
 
@@ -137,10 +138,42 @@ export function createIsland(game, colliders, collision) {
     Math.abs(x) < 8 + margin || Math.abs(z) < 8 + margin || Math.abs(Math.abs(x) - RING) < 5 + margin || Math.abs(Math.abs(z) - RING) < 5 + margin;
 
   // ---------- zone EST : le port ----------
+  // Images posées sur les conteneurs et les arbres : dossier public/models/private/textures/ (local, jamais publié).
+  // S'il manque une image, les conteneurs gardent leur couleur unie et les arbres restent de simples formes.
+  const TEXTURES = './models/private/textures/';
+  const textureLoader = new THREE.TextureLoader();
+  const chargerImage = (nom) => new Promise((ok, erreur) => textureLoader.load(TEXTURES + nom, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    ok(t);
+  }, undefined, erreur));
+  // Variantes de conteneurs : [couleur unie, image du côté long, image du bout (portes)]
+  const conteneurGeo = new THREE.BoxGeometry(2.4, 2.6, 6);
+  const VARIANTES = [
+    [0x8a3a2f, 'container_rouge_cote.jpg', 'container_rouge_bout.jpg'],
+    [0x2f5f8a, 'container_bleu_cote.jpg', 'container_bleu_bout.jpg'],
+    [0x3f6f3a, 'container_vert_cote.jpg', 'container_vert_bout.jpg'],
+    [0xa8842a], [0x6b6b72], [0x7a4a2a],
+  ].map(([couleur, cote, bout]) => {
+    // ordre des faces d'une boîte : +x, -x, dessus, dessous, +z, -z
+    const flanc = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 });
+    const toit = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 });
+    const portes = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 });
+    if (cote) {
+      chargerImage(cote).then((t) => { flanc.map = t; flanc.color.set(0xffffff); flanc.needsUpdate = true; }).catch(() => {});
+      chargerImage(bout).then((t) => { portes.map = t; portes.color.set(0xffffff); portes.needsUpdate = true; }).catch(() => {});
+    }
+    return [flanc, flanc, toit, toit, portes, portes];
+  });
   const container = (cx, cz, along, stacks) => { // un conteneur 2,4 x 6 m (along 'z' ou 'x'), empilé sur 1 à 2 niveaux
-    const colors = [0x2f5f8a, 0x8a3a2f, 0x3f6f3a, 0xa8842a, 0x6b6b72, 0x7a4a2a];
     const w = along === 'z' ? 2.4 : 6, d = along === 'z' ? 6 : 2.4;
-    for (let k = 0; k < stacks; k++) box(cx, cz, w, 2.6, d, colors[Math.floor(rand() * colors.length)], { y0: k * 2.6, collide: false });
+    const materiaux = VARIANTES[Math.floor(rand() * VARIANTES.length)];
+    for (let k = 0; k < stacks; k++) {
+      const mesh = shaded(new THREE.Mesh(conteneurGeo, materiaux));
+      mesh.position.set(cx, k * 2.6 + 1.3, cz);
+      if (along === 'x') mesh.rotation.y = Math.PI / 2;
+      scene.add(mesh);
+    }
     solid(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, stacks * 2.6);
   };
   for (const bx of [140, 162]) {
@@ -257,7 +290,9 @@ export function createIsland(game, colliders, collision) {
       crowns.push([x, z, s, rand()]);
     }
   }
-  if (trunks.length) {
+  // Les troncs sont des obstacles tout de suite. Visuellement : arbres en images (deux plans croisés) si les images sont là, sinon formes simples.
+  for (const [x, z, s] of trunks) solid(x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s, 8);
+  function arbresFormesSimples() {
     const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.42, 3, 6), mat(0x6b4a2e), trunks.length);
     const crownMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 6.5, 7), mat(0xffffff), crowns.length);
     trunkMesh.castShadow = crownMesh.castShadow = true;
@@ -275,11 +310,83 @@ export function createIsland(game, colliders, collision) {
       crownMesh.setMatrixAt(i, o.matrix);
       green.setHSL(0.27 + t * 0.06, 0.45, 0.2 + t * 0.12);
       crownMesh.setColorAt(i, green);
-      solid(x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s, 8);
     });
     trunkMesh.frustumCulled = crownMesh.frustumCulled = false;
     scene.add(trunkMesh, crownMesh);
   }
+  function arbresEnImages(images) {
+    const o = new THREE.Object3D();
+    images.forEach((texture, variante) => {
+      const ratio = texture.image.width / texture.image.height;
+      const plan = new THREE.PlaneGeometry(ratio, 1);
+      plan.translate(0, 0.5, 0); // le pied de l'arbre est en bas de l'image
+      const croix = new THREE.PlaneGeometry(ratio, 1);
+      croix.translate(0, 0.5, 0);
+      croix.rotateY(Math.PI / 2);
+      const liste = trunks.filter((_, i) => i % images.length === variante);
+      const maillage = new THREE.InstancedMesh(mergeGeometries([plan, croix]), new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide }), liste.length);
+      liste.forEach(([x, z, s], i) => {
+        o.position.set(x, 0, z);
+        o.rotation.set(0, rand() * Math.PI, 0);
+        o.scale.setScalar(s * 9.5); // hauteur : 7 à 14 m
+        o.updateMatrix();
+        maillage.setMatrixAt(i, o.matrix);
+      });
+      maillage.frustumCulled = false;
+      scene.add(maillage);
+    });
+  }
+  if (trunks.length) {
+    Promise.all(['arbre_1.png', 'arbre_2.png'].map(chargerImage)).then(arbresEnImages).catch(arbresFormesSimples);
+  }
+
+  // ---------- herbe : petites touffes (image) éparpillées sur toute l'île, par carrés de 60 m (on ne dessine que ceux qu'on voit) ----------
+  // Désactivable : ?herbe=0 dans l'adresse du jeu.
+  const HERBE = typeof location === 'undefined' || new URLSearchParams(location.search).get('herbe') !== '0';
+  function herbe(images) {
+    const CARRE = 60, par = new Map();
+    const lac = (x, z) => Math.abs(x - LAKE[0]) < LAKE[2] / 2 + 6 && Math.abs(z - LAKE[1]) < LAKE[3] / 2 + 6;
+    for (let x = -L + 14; x < L - 14; x += 2) {
+      for (let z = -L + 14; z < L - 14; z += 2) {
+        if (rand() > 0.5) continue; // une touffe pour 4 m² environ
+        const px = x + (rand() - 0.5) * 2, pz = z + (rand() - 0.5) * 2;
+        if ((Math.abs(px) < 76 && Math.abs(pz) < 76) || onRoad(px, pz, 1.5) || lac(px, pz) || blocked(px, pz, 0.8)) continue;
+        if (px > 170 && Math.abs(pz) < 78) continue; // quai
+        const cle = Math.floor((px + L) / CARRE) + ',' + Math.floor((pz + L) / CARRE);
+        if (!par.has(cle)) par.set(cle, []);
+        par.get(cle).push([px, pz]);
+      }
+    }
+    const o = new THREE.Object3D();
+    const teinte = new THREE.Color();
+    images.forEach((texture, variante) => {
+      const ratio = texture.image.width / texture.image.height;
+      const plan = new THREE.PlaneGeometry(ratio, 1);
+      plan.translate(0, 0.5, 0);
+      const croix = new THREE.PlaneGeometry(ratio, 1);
+      croix.translate(0, 0.5, 0);
+      croix.rotateY(Math.PI / 2);
+      const geometrie = mergeGeometries([plan, croix]);
+      const materiau = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide });
+      for (const liste of par.values()) {
+        const miens = liste.filter((_, i) => i % images.length === variante);
+        if (!miens.length) continue;
+        const maillage = new THREE.InstancedMesh(geometrie, materiau, miens.length);
+        miens.forEach(([x, z], i) => {
+          o.position.set(x, -0.12, z);
+          o.rotation.set(0, rand() * Math.PI, 0);
+          o.scale.setScalar(0.55 + rand() * 0.55); // hauteur de 0,55 à 1,1 m
+          o.updateMatrix();
+          maillage.setMatrixAt(i, o.matrix);
+          teinte.setHSL(0.24 + rand() * 0.05, 0.45 + rand() * 0.2, 0.62 + rand() * 0.25);
+          maillage.setColorAt(i, teinte); // un peu de variété de vert
+        });
+        maillage.computeBoundingSphere();
+        scene.add(maillage);
+      }
+    });
+  }
+  if (HERBE) Promise.all(['herbe_1.png', 'herbe_2.png', 'herbe_3.png'].map(chargerImage)).then(herbe).catch((e) => console.warn('[herbe]', e.message));
 
   // ---------- points d'apparition : on garde ceux qui sont libres ----------
   for (const [x, z] of CANDIDATES) if (!blocked(x, z, 1.0)) spawnPoints.push(new THREE.Vector3(x, 0, z));
