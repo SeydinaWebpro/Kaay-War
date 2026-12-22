@@ -2,16 +2,21 @@
 // Si le navigateur n'a pas d'audio (ou avant le premier clic), les appels ne font rien et ne plantent pas.
 //
 //   const son = createSon();
-//   son.jouer('tir', { puissance: 0.6, grave: 0.5 });   // puissance 0..1, grave 0..1
+//   son.jouer('tir', { arme: 'Sniper' });                // chaque arme a son bruit
+//   son.jouer('pas', { x, y, z, gain: 2 });              // avec x, y, z : le son vient de cette direction (audio 3D)
+//   son.ecouteur(x, y, z, avantX, avantZ);               // position et direction de l'oreille (le joueur), à chaque image
 //   son.setVolume(0.5) / son.getVolume()                // 0 (muet) à 1, mémorisé
 //
-// Noms : tir, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas
+// Noms : tir, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas, atterrissage
 const CLE_VOLUME = 'kaaywar.volume';
 const VOLUME_DEFAUT = 0.6;
 
 export function createSon() {
   let ctx = null;
   let maitre = null;
+  let echo = null; // réverbération partagée
+  let sortie = null; // où le son en cours de fabrication se branche
+  const oreille = { x: 0, y: 0, z: 0 };
   let bruit = null; // un tampon de bruit blanc réutilisé par tous les sons
   let volume = VOLUME_DEFAUT;
   try {
@@ -31,6 +36,18 @@ export function createSon() {
       bruit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = bruit.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      // Écho (réverbération) partagé : un bruit qui s'éteint en 1,4 s, un peu différent à gauche et à droite
+      const dureeEcho = Math.floor(ctx.sampleRate * 1.4);
+      const impulsion = ctx.createBuffer(2, dureeEcho, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const donnees = impulsion.getChannelData(c);
+        for (let i = 0; i < dureeEcho; i++) donnees[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dureeEcho, 3);
+      }
+      echo = ctx.createConvolver();
+      echo.buffer = impulsion;
+      const retourEcho = ctx.createGain();
+      retourEcho.gain.value = 0.5;
+      echo.connect(retourEcho); retourEcho.connect(maitre);
     } catch {
       ctx = null;
     }
@@ -55,7 +72,7 @@ export function createSon() {
     const g = ctx.createGain();
     g.gain.setValueAtTime(niveau, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + duree);
-    src.connect(f); f.connect(g); g.connect(maitre);
+    src.connect(f); f.connect(g); g.connect(sortie);
     src.start(t, Math.random() * 0.5);
     src.stop(t + duree + 0.02);
   }
@@ -69,16 +86,39 @@ export function createSon() {
     const g = ctx.createGain();
     g.gain.setValueAtTime(niveau, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + duree);
-    o.connect(g); g.connect(maitre);
+    o.connect(g); g.connect(sortie);
     o.start(t);
     o.stop(t + duree + 0.02);
   }
 
+  // Réglages par arme : crack = claquement, corps = fréquence du bruit (Hz), duree = longueur (s), boom = grave (Hz), queue = écho (s), niveau = force
+  const PROFILS_TIR = {
+    'Pistolet': { crack: 0.9, corps: 2200, duree: 0.09, boom: 140, queue: 0.25, niveau: 0.7 },
+    'Revolver': { crack: 1.0, corps: 1100, duree: 0.2, boom: 75, queue: 0.55, niveau: 0.95 },
+    'Fusil automatique': { crack: 0.9, corps: 2300, duree: 0.07, boom: 120, queue: 0.25, niveau: 0.65 },
+    'Mitraillette': { crack: 0.8, corps: 2600, duree: 0.06, boom: 130, queue: 0.2, niveau: 0.6 },
+    'Mini UZI': { crack: 0.9, corps: 2800, duree: 0.055, boom: 150, queue: 0.18, niveau: 0.55 },
+    'Fusil à pompe': { crack: 0.7, corps: 700, duree: 0.28, boom: 60, queue: 0.7, niveau: 1.0 },
+    'Fusil d’assaut': { crack: 1.0, corps: 1500, duree: 0.13, boom: 95, queue: 0.45, niveau: 0.85 },
+    'AK-28': { crack: 1.0, corps: 1200, duree: 0.15, boom: 80, queue: 0.5, niveau: 0.9 },
+    'Mitrailleuse lourde': { crack: 0.9, corps: 900, duree: 0.15, boom: 65, queue: 0.5, niveau: 1.0 },
+    'Fusil de précision': { crack: 1.0, corps: 800, duree: 0.25, boom: 55, queue: 1.0, niveau: 1.0 },
+    'Sniper': { crack: 1.0, corps: 650, duree: 0.35, boom: 45, queue: 1.3, niveau: 1.0 },
+  };
+
   const SONS = {
-    // puissance : 0 petite arme … 1 sniper / mitrailleuse ; grave : 0 aigu … 1 très grave (fusil à pompe, sniper)
-    tir(t, { puissance = 0.5, grave = 0.4 } = {}) {
-      souffle(t, 0.08 + 0.18 * puissance, { freq: 5000 - 3000 * grave, freq2: 300, niveau: 0.5 + 0.4 * puissance });
-      note(t, 0.1 + 0.12 * grave, 170 - 90 * grave, 40, { type: 'triangle', niveau: 0.5 + 0.3 * puissance });
+    // Un coup de feu en 4 couches : le claquement sec, le corps du bruit, le « boum » grave, puis la queue (écho au loin).
+    tir(t, { arme, puissance = 0.5, grave = 0.4 } = {}) {
+      const pr = PROFILS_TIR[arme] ?? { crack: 0.5 + 0.4 * puissance, corps: 3000 - 2000 * grave, duree: 0.08 + 0.18 * puissance, boom: 150 - 90 * grave, queue: 0.3 + 0.5 * puissance, niveau: 0.6 + 0.4 * puissance };
+      const v = 0.92 + Math.random() * 0.16; // chaque tir est un peu différent
+      souffle(t, 0.02, { filtre: 'highpass', freq: 3500 * v, niveau: pr.crack * pr.niveau });
+      souffle(t, pr.duree, { filtre: 'bandpass', freq: pr.corps * v, freq2: pr.corps * 0.25, niveau: 0.9 * pr.niveau });
+      note(t, 0.08 + pr.duree, pr.boom * 1.6 * v, pr.boom * 0.4, { type: 'sine', niveau: 0.9 * pr.niveau });
+      souffle(t + 0.02, pr.queue, { filtre: 'lowpass', freq: 1400, freq2: 150, niveau: 0.28 * pr.niveau });
+    },
+    atterrissage(t, { force = 0.5 } = {}) {
+      souffle(t, 0.1 + 0.1 * force, { freq: 500, freq2: 90, niveau: 0.25 + 0.4 * force });
+      note(t, 0.1, 110, 50, { type: 'triangle', niveau: 0.2 + 0.3 * force });
     },
     vide(t) { note(t, 0.04, 1800, 1200, { type: 'square', niveau: 0.12 }); },
     recharge(t) {
@@ -99,11 +139,53 @@ export function createSon() {
 
   return {
     NOMS: Object.keys(SONS),
-    jouer(nom, options) {
+    // Position et direction de l'oreille du joueur : à appeler à chaque image.
+    ecouteur(x, y, z, avantX = 0, avantZ = -1) {
+      oreille.x = x; oreille.y = y; oreille.z = z;
+      const L = ctx?.listener;
+      if (!L) return;
+      try {
+        if (L.positionX) {
+          L.positionX.value = x; L.positionY.value = y; L.positionZ.value = z;
+          L.forwardX.value = avantX; L.forwardY.value = 0; L.forwardZ.value = avantZ;
+          L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+        } else {
+          L.setPosition?.(x, y, z);
+          L.setOrientation?.(avantX, 0, avantZ, 0, 1, 0);
+        }
+      } catch { /* pas grave */ }
+    },
+    // options.x / y / z : le son vient de ce point (audio 3D, plus faible et plus sourd quand c'est loin).
+    // options.gain : multiplie la force du son.
+    jouer(nom, options = {}) {
       if (volume <= 0 || !SONS[nom]) return false;
       const c = contexte();
       if (!c || c.state === 'suspended') return false; // pas encore autorisé par le navigateur
-      try { SONS[nom](c.currentTime, options); } catch { return false; }
+      try {
+        const entree = c.createGain();
+        entree.gain.value = options.gain ?? 1;
+        const envoiEcho = c.createGain();
+        envoiEcho.gain.value = 0.35;
+        entree.connect(envoiEcho); envoiEcho.connect(echo);
+        if (Number.isFinite(options.x) && c.createPanner) {
+          const distance = Math.hypot(options.x - oreille.x, (options.y ?? oreille.y) - oreille.y, options.z - oreille.z);
+          const p = c.createPanner();
+          p.panningModel = 'HRTF';
+          p.distanceModel = 'inverse';
+          p.refDistance = 3; p.maxDistance = 120; p.rolloffFactor = 1.3;
+          if (p.positionX) { p.positionX.value = options.x; p.positionY.value = options.y ?? oreille.y; p.positionZ.value = options.z; }
+          else p.setPosition?.(options.x, options.y ?? oreille.y, options.z);
+          // Loin : le son devient plus sourd
+          const sourd = c.createBiquadFilter();
+          sourd.type = 'lowpass';
+          sourd.frequency.value = Math.max(1500, 12000 - distance * 120);
+          entree.connect(sourd); sourd.connect(p); p.connect(maitre);
+        } else {
+          entree.connect(maitre);
+        }
+        sortie = entree;
+        SONS[nom](c.currentTime, options);
+      } catch { return false; }
       return true;
     },
     // Volume général de 0 (muet) à 1. Retourne la valeur retenue ; mémorisé.

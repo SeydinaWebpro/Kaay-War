@@ -50,6 +50,48 @@ export function createPlayer(game) {
 
   let distancePas = 0;
   const dernierPas = { x: game.camera.position.x, y: game.camera.position.y, z: game.camera.position.z };
+  let enLair = false, yMaxLair = -Infinity, yDepartLair = Infinity;
+  // Bruits des ennemis : chacun fait un pas tous les 2,4 m, et un bruit sourd s'il retombe après un saut.
+  const memoireEnnemis = new WeakMap(); // ennemi -> { x, y, z, distance, enLair, yMax }
+  function sonsDesEnnemis() {
+    const liste = game.enemies?.list;
+    if (!liste) return;
+    const cam = game.camera.position;
+    for (const e of liste) {
+      if (!e.alive || !e.object3D) { memoireEnnemis.delete(e); continue; }
+      const p = e.object3D.position;
+      const m = memoireEnnemis.get(e);
+      if (!m) { memoireEnnemis.set(e, { x: p.x, y: p.y, z: p.z, distance: 0, enLair: false, yMax: p.y }); continue; }
+      const d = Math.hypot(p.x - m.x, p.z - m.z);
+      const proche = Math.hypot(p.x - cam.x, p.z - cam.z) < 60;
+      const auSol = Math.abs(p.y - m.y) < 0.03;
+      if (auSol && d > 0 && d < 2) {
+        m.distance += d;
+        if (m.distance >= 2.4) { m.distance = 0; if (proche) son.jouer('pas', { x: p.x, y: p.y + 0.1, z: p.z, gain: 2.5 }); }
+      }
+      if (!auSol) { m.enLair = true; m.yMax = Math.max(m.yMax, p.y, m.y); }
+      else if (m.enLair) {
+        m.enLair = false;
+        const chute = m.yMax - p.y;
+        if (chute > 0.2 && proche) son.jouer('atterrissage', { x: p.x, y: p.y, z: p.z, force: Math.min(1, chute / 3), gain: 2 });
+        m.yMax = p.y;
+      }
+      m.x = p.x; m.y = p.y; m.z = p.z;
+    }
+  }
+  // Un ennemi vient de nous tirer dessus : le coup part de l'ennemi vivant le plus proche
+  function sonTirEnnemi() {
+    const cam = game.camera.position;
+    let meilleur = null, md = Infinity;
+    for (const e of game.enemies?.list ?? []) {
+      if (!e.alive || !e.object3D) continue;
+      const d = Math.hypot(e.object3D.position.x - cam.x, e.object3D.position.z - cam.z);
+      if (d < md) { md = d; meilleur = e; }
+    }
+    if (!meilleur) return;
+    const p = meilleur.object3D.position;
+    son.jouer('tir', { arme: 'Fusil automatique', x: p.x, y: p.y + 1.3, z: p.z });
+  }
   let depuisMort = 0;        // secondes écoulées depuis la mort
   let consigneAffichee = false;
 
@@ -102,6 +144,7 @@ export function createPlayer(game) {
       this.health = Math.max(0, this.health - amount);
       game.events.emit('player:damaged', { amount, health: this.health });
       son.jouer(this.health === 0 ? 'mort' : 'degats');
+      sonTirEnnemi();
       if (this.health === 0) {
         movement.setDead(true);
         weapons.setActif(false);
@@ -156,8 +199,20 @@ export function createPlayer(game) {
           distancePas += d;
           if (distancePas >= 2.4) { distancePas = 0; son.jouer('pas'); }
         }
+        // Saut : on retient la hauteur atteinte ; au retour au sol, bruit d'atterrissage (plus fort si on tombe de haut)
+        if (!auSol) { enLair = true; yMaxLair = Math.max(yMaxLair, c.y, dernierPas.y); yDepartLair = Math.min(yDepartLair, dernierPas.y); }
+        else if (enLair) {
+          enLair = false;
+          const chute = yMaxLair - c.y;
+          if (chute > 0.3) son.jouer('atterrissage', { force: Math.min(1, chute / 3) });
+          yMaxLair = -Infinity; yDepartLair = Infinity;
+        }
         dernierPas.x = c.x; dernierPas.y = c.y; dernierPas.z = c.z;
       }
+      // Oreille du joueur + bruits des ennemis (pas, atterrissages), venant de leur direction
+      const cam = game.camera.position, yaw = look.getYaw();
+      son.ecouteur(cam.x, cam.y, cam.z, -Math.sin(yaw), -Math.cos(yaw));
+      sonsDesEnnemis();
       weapons.update(dt);
       // Visée : la souris et la marche ralentissent avec le zoom
       const etatArme = weapons.getState();

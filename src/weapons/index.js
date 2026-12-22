@@ -217,7 +217,7 @@ export function createWeapons(game, options = {}) {
   function tir() {
     const a = arme();
     a.chargeur -= 1;
-    son?.jouer('tir', { puissance: Math.min(1, a.def.degats / 100 + (a.def.plombs ? 0.4 : 0)), grave: a.def.plombs ? 0.9 : Math.min(1, a.def.degats / 100) });
+    son?.jouer('tir', { arme: a.def.nom, puissance: Math.min(1, a.def.degats / 100 + (a.def.plombs ? 0.4 : 0)), grave: a.def.plombs ? 0.9 : Math.min(1, a.def.degats / 100) });
     delai = a.def.delai;
     recul = 1;
     // Flash à la bouche du canon : taille un peu différente à chaque tir
