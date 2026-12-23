@@ -158,6 +158,7 @@ export function createPlayer(game) {
       vol.entrerAvion(avionTest.position);
       return avionTest;
     },
+    son, // sons du jeu (son.jouer('nom'), son.setVolume...) : utile aux menus
     sac, // sac à dos : sac.etat() = { kits, lots }
     butin, // boîtes de butin des ennemis morts : butin.liste(), butin.poser(x, z)
 

@@ -7,7 +7,7 @@
 //   son.ecouteur(x, y, z, avantX, avantZ);               // position et direction de l'oreille (le joueur), à chaque image
 //   son.setVolume(0.5) / son.getVolume()                // 0 (muet) à 1, mémorisé
 //
-// Noms : tir, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas, atterrissage
+// Noms : tir, ouverture, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas, atterrissage
 const CLE_VOLUME = 'kaaywar.volume';
 const VOLUME_DEFAUT = 0.6;
 
@@ -17,7 +17,9 @@ export function createSon() {
   let echo = null; // réverbération partagée
   let sortie = null; // où le son en cours de fabrication se branche
   const oreille = { x: 0, y: 0, z: 0 };
-  let bruit = null; // un tampon de bruit blanc réutilisé par tous les sons
+  let bruit = null;
+  let boucles = null; // sons continus (moteur d'avion, vent), créés au premier besoin
+  const cible = { moteur: 0, vent: 0 }; // niveaux voulus, 0..1 // un tampon de bruit blanc réutilisé par tous les sons
   let volume = VOLUME_DEFAUT;
   try {
     const m = localStorage.getItem(CLE_VOLUME);
@@ -106,6 +108,31 @@ export function createSon() {
     'Sniper': { crack: 1.0, corps: 650, duree: 0.35, boom: 45, queue: 1.3, niveau: 1.0 },
   };
 
+  // Sons continus : un moteur d'avion (grondement grave qui vibre) et le vent (souffle plus aigu quand on va vite)
+  function creerBoucles() {
+    const c = ctx;
+    const bruitBoucle = () => { const src = c.createBufferSource(); src.buffer = bruit; src.loop = true; src.start(0); return src; };
+    // Moteur : bruit grave + deux notes graves un peu désaccordées + un tremblement lent
+    const moteur = c.createGain(); moteur.gain.value = 0; moteur.connect(maitre);
+    const bm = bruitBoucle(); const fm = c.createBiquadFilter(); fm.type = 'lowpass'; fm.frequency.value = 220;
+    const gbm = c.createGain(); gbm.gain.value = 0.9; bm.connect(fm); fm.connect(gbm); gbm.connect(moteur);
+    for (const f of [47, 71, 94]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+      const fo = c.createBiquadFilter(); fo.type = 'lowpass'; fo.frequency.value = 260;
+      const go = c.createGain(); go.gain.value = 0.25;
+      o.connect(fo); fo.connect(go); go.connect(moteur); o.start(0);
+    }
+    const lfo = c.createOscillator(); lfo.frequency.value = 6.5;
+    const gl = c.createGain(); gl.gain.value = 0.12; lfo.connect(gl); gl.connect(moteur.gain); lfo.start(0);
+    // Vent : deux souffles (moyen et aigu)
+    const vent = c.createGain(); vent.gain.value = 0; vent.connect(maitre);
+    const bv = bruitBoucle(); const fv = c.createBiquadFilter(); fv.type = 'bandpass'; fv.frequency.value = 700; fv.Q && (fv.Q.value = 0.6);
+    bv.connect(fv); fv.connect(vent);
+    const bw = bruitBoucle(); const fw = c.createBiquadFilter(); fw.type = 'highpass'; fw.frequency.value = 2500;
+    const gw = c.createGain(); gw.gain.value = 0.35; bw.connect(fw); fw.connect(gw); gw.connect(vent);
+    boucles = { moteur, vent, fv };
+  }
+
   const SONS = {
     // Un coup de feu en 4 couches : le claquement sec, le corps du bruit, le « boum » grave, puis la queue (écho au loin).
     tir(t, { arme, puissance = 0.5, grave = 0.4 } = {}) {
@@ -119,6 +146,12 @@ export function createSon() {
     atterrissage(t, { force = 0.5 } = {}) {
       souffle(t, 0.1 + 0.1 * force, { freq: 500, freq2: 90, niveau: 0.25 + 0.4 * force });
       note(t, 0.1, 110, 50, { type: 'triangle', niveau: 0.2 + 0.3 * force });
+    },
+    // Le parachute s'ouvre : un « fouet » de toile qui claque, puis un grave sourd
+    ouverture(t) {
+      souffle(t, 0.35, { filtre: 'bandpass', freq: 3000, freq2: 500, niveau: 0.8 });
+      note(t, 0.25, 120, 40, { type: 'triangle', niveau: 0.7 });
+      souffle(t + 0.05, 0.12, { filtre: 'highpass', freq: 4000, niveau: 0.4 });
     },
     vide(t) { note(t, 0.04, 1800, 1200, { type: 'square', niveau: 0.12 }); },
     recharge(t) {
@@ -188,6 +221,24 @@ export function createSon() {
       } catch { return false; }
       return true;
     },
+    // Sons continus du vol. moteur : 0..1 (dans l'avion) ; vent : 0..1 (plus on va vite, plus c'est fort).
+    // À appeler à chaque image pendant le vol (ça glisse doucement vers le niveau voulu) ; { moteur: 0, vent: 0 } les coupe.
+    ambiance({ moteur = 0, vent = 0 } = {}) {
+      cible.moteur = Math.min(1, Math.max(0, moteur));
+      cible.vent = Math.min(1, Math.max(0, vent));
+      if (!boucles && cible.moteur === 0 && cible.vent === 0) return false;
+      const c = contexte();
+      if (!c || c.state === 'suspended') return false;
+      try {
+        if (!boucles) creerBoucles();
+        const t = c.currentTime;
+        boucles.moteur.gain.setTargetAtTime(cible.moteur * 0.55, t, 0.25);
+        boucles.vent.gain.setTargetAtTime(cible.vent * 0.8, t, 0.2);
+        boucles.fv.frequency.setTargetAtTime(500 + cible.vent * 1800, t, 0.2); // plus aigu quand on va vite
+      } catch { return false; }
+      return true;
+    },
+    niveauxAmbiance: () => ({ ...cible }),
     // Volume général de 0 (muet) à 1. Retourne la valeur retenue ; mémorisé.
     setVolume(v) {
       const n = Number(v);
