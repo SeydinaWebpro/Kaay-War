@@ -8,6 +8,7 @@ import { createMunitions } from './munitions.js';
 import { createSon } from '../core/son.js';
 import { createButin } from './butin.js';
 import { createSac } from './sac.js';
+import { createMenuObjets } from './menu-objets.js';
 import { createVol, creerAvionDeTest } from './vol.js';
 
 const HAUTEUR_YEUX = 1.7;
@@ -24,17 +25,12 @@ export function createPlayer(game) {
   const son = createSon(); // sons fabriqués par le navigateur (pas de fichiers)
   const weapons = createWeapons(game, {
     son,
-    // Boîte ouverte : E et les chiffres lui appartiennent ; boîte fermée à portée : seulement E (ouvrir, pas ramasser par terre)
-    clavierPris: (code) => (butin.estOuverte() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && !!butin.plusProche(game.camera.position.x, game.camera.position.z)),
+    // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
+    clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
     onHit: (ennemi, estMort) => { hud.marqueurTouche(estMort); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
-  const butin = createButin(game, {
-    son,
-    prendreArme: (def, chargeur, reserve) => weapons.prendreArme(def, chargeur, reserve),
-    ajouterLot: () => sac.ajouterLot(),
-    ajouterKit: () => sac.ajouterKit(),
-  });
+  const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
   const sac = createSac(game, {
     son,
@@ -47,6 +43,12 @@ export function createPlayer(game) {
     listeArmes: () => weapons.listeArmes(),
     bloquerTir: (bloque) => weapons.setActif(!bloque && !player.dead && !vol.actif()),
   });
+  // Menu d'objets transparent : Tab = le sac, E près d'une boîte de butin ou d'une caisse larguée = la caisse et le sac
+  const menu = createMenuObjets(game, {
+    sac, butin, weapons, son,
+    position: () => game.camera.position,
+    devant: () => { const yaw = look.getYaw(); return { x: -Math.sin(yaw), z: -Math.cos(yaw) }; },
+  });
   // Vol (bataille royale) : avion, chute libre, parachute, atterrissage
   const vol = createVol(game, {
     look, movement, son,
@@ -55,13 +57,16 @@ export function createPlayer(game) {
   });
   let avionTest = null;
   document.addEventListener('keydown', (e) => {
+    // Menu ouvert (le jeu est en pause, la souris est libre) : Tab, E ou Échap le referment
+    if (menu.estOuvert()) {
+      if (e.code === 'Tab' || e.code === 'KeyE' || e.code === 'Escape') { e.preventDefault?.(); menu.fermer(); }
+      return;
+    }
     if (document.pointerLockElement !== game.renderer.domElement || player.dead || game.paused) return;
-    if (e.code === 'Tab') { e.preventDefault?.(); sac.basculer(); }
+    if (e.code === 'Tab') { e.preventDefault?.(); menu.ouvrirSac(); }
+    else if (e.code === 'KeyE') { if (butin.clavierPris(game.camera.position.x, game.camera.position.z)) menu.ouvrirProche(); }
     else if (e.code === 'KeyH') sac.utiliserKit();
     else if (e.code === 'KeyG') sac.utiliserLot();
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyE' && document.pointerLockElement === game.renderer.domElement && !player.dead) butin.basculer(game.camera.position.x, game.camera.position.z);
   });
   const FOV_DEFAUT = game.camera.fov;
   let baseFov = game.camera.fov; // champ de vision normal (réglable)
@@ -144,7 +149,12 @@ export function createPlayer(game) {
     },
     getPosition: () => game.camera.position.clone(),
     // Pour la carte (touche M) : emplacements des objets ramassables.
-    objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
+    objetsPourCarte: () => ({
+      trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups(),
+      // Caisses larguées par l'avion de B (posées au sol) ; grisées quand elles sont vides
+      largages: (game.world?.largages?.positions?.() ?? []).filter((c) => c.posee).map((c) => ({ x: c.x, z: c.z, actif: !c.ouverte || butin.liste().some((b) => Math.hypot(b.x - c.x, b.z - c.z) < 1 && b.nb > 0) })),
+    }),
+    menuObjets: menu, // menu d'objets : menuObjets.ouvrirSac(), ouvrirProche(), fermer(), estOuvert()
     // --- Bataille royale : vol (voir src/player/vol.js) ---
     entrerAvion: (position) => vol.entrerAvion(position),
     sauter: (x, y, z) => vol.sauter(x, y, z),
@@ -223,6 +233,7 @@ export function createPlayer(game) {
       weapons.setActif(true);
       soins.reset();
       munitions.reset();
+      menu.fermer();
       butin.reset();
       sac.reset();
       vol.annuler();
@@ -291,9 +302,8 @@ export function createPlayer(game) {
       // Caisses de munitions : on les ramasse en marchant dessus, si une arme n'a pas sa réserve pleine
       if (munitions.update(dt, pos.x, pos.z, !this.dead && sac.peutAjouterLot())) sac.ajouterLot();
       sac.update(dt);
-      if (this.dead) sac.fermer();
-      butin.update(dt, pos.x, pos.z);
-      if (this.dead) butin.fermer();
+      butin.update(dt);
+      if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
       hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },

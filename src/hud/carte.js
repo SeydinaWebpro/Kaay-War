@@ -61,8 +61,8 @@ export function basculerRepere(reperes, vue, px, py) {
 
 export function createCarte(game) {
   const reperes = []; // { x, z } dans le monde
-  const afficher = { trousses: true, caisses: true, armes: true }; // objets montrés sur la carte
-  let objets = { trousses: [], caisses: [], armes: [] };
+  const afficher = { trousses: true, caisses: true, armes: true, largages: true }; // objets montrés sur la carte
+  let objets = { trousses: [], caisses: [], armes: [], largages: [] };
   let ouverte = false;
   let canvas = null;
   let ctx = null;
@@ -136,7 +136,7 @@ export function createCarte(game) {
     };
     barre.append(
       titre, aide,
-      casePour('trousses', 'Soins'), casePour('caisses', 'Munitions'), casePour('armes', 'Armes'),
+      casePour('trousses', 'Soins'), casePour('caisses', 'Munitions'), casePour('armes', 'Armes'), casePour('largages', 'Largages'),
       bouton('Centrer sur moi', () => { vue.cx = joueur.x; vue.cz = joueur.z; dessiner(); }),
       bouton('Effacer les repères', () => { reperes.length = 0; dessiner(); }),
       bouton('Fermer', () => fermer())
@@ -256,6 +256,8 @@ export function createCarte(game) {
     ctx.lineWidth = 1.5; ctx.strokeStyle = '#000';
     if (afficher.armes) icone(objets.armes, (x, y) => { ctx.fillStyle = '#ff9a2e'; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }, (o) => o.nom);
     if (afficher.caisses) icone(objets.caisses, (x, y) => { ctx.fillStyle = '#4f8a3c'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#ffd34d'; ctx.fillRect(x - 6, y - 1.5, 12, 3); }, () => 'Munitions');
+    // Caisses larguées : grand carré rouge avec une étoile blanche
+    if (afficher.largages) icone(objets.largages ?? [], (x, y) => { ctx.fillStyle = '#c0281e'; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.strokeRect(x - 8, y - 8, 16, 16); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); }, () => 'Caisse larguée');
     if (afficher.trousses) icone(objets.trousses, (x, y) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#d22'; ctx.fillRect(x - 1.5, y - 5, 3, 10); ctx.fillRect(x - 5, y - 1.5, 10, 3); }, () => 'Soins');
     // Repères : une épingle jaune numérotée + la distance depuis toi
     ctx.textAlign = 'left';
@@ -299,7 +301,7 @@ export function createCarte(game) {
     ajuster();
     const p = game.camera.position;
     joueur = { x: p.x, z: p.z, yaw: game.player?.look?.getYaw?.() ?? 0 };
-    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [] };
+    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [], largages: [] };
     vue.echelle = echelleMin;
     vue.cx = (bornes.minX + bornes.maxX) / 2;
     vue.cz = (bornes.minZ + bornes.maxZ) / 2 - 24 / vue.echelle; // l'île est un peu descendue : la barre du haut ne la cache pas
