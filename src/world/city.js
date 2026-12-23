@@ -125,16 +125,33 @@ function tint(id) { return id === 'warehouse' ? 0x6b6f73 : 0x7b8590; }
 // options.ile : la ville est le centre de l'île (island.js) : pas de murs autour, pas d'immeubles de décor, le sol lointain est géré par l'île.
 export function createCity(game, colliders, collision, options = {}) {
   const scene = game.scene;
+  // Images du sol (dossier public/models/private/textures/, local). Sans image, les couleurs unies restent.
+  const chargeur = new THREE.TextureLoader();
+  const sol = (materiau, nom, largeur, profondeur, metres) => chargeur.load('./models/private/textures/' + nom, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(largeur / metres, profondeur / metres);
+    t.anisotropy = 8;
+    materiau.map = t; materiau.color.set(0xffffff); materiau.needsUpdate = true;
+  }, undefined, () => {});
   const ile = !!options.ile;
 
   // Sol : asphalte partout (les lots des immeubles ont leur propre trottoir et pelouse)
   const size = CITY_HALF * 2;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ color: 0x33363b, roughness: 0.95 }));
+  const asphalteMat = new THREE.MeshStandardMaterial({ color: 0x33363b, roughness: 0.95 });
+  sol(asphalteMat, 'sol_asphalte_fissures.jpg', size, size, 6); // fissures et rapiéçages
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), asphalteMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   scene.add(ground);
 
   addMarkings(scene);
+  // La place centrale (54 x 54 m) est pavée de briques
+  const pavesPlace = new THREE.MeshStandardMaterial({ color: 0x8a5a48, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  sol(pavesPlace, 'sol_paves.jpg', 54, 54, 1.6);
+  const dallagePlace = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), pavesPlace);
+  dallagePlace.rotation.x = -Math.PI / 2; dallagePlace.position.y = -0.012; dallagePlace.receiveShadow = true;
+  scene.add(dallagePlace);
 
   // Enceinte
   const length = size + 2;
@@ -203,7 +220,7 @@ export function createCity(game, colliders, collision, options = {}) {
 
   // --- décor de rue : trottoirs, passages piétons, voitures garées, lampadaires, arbres ---
   const strips = sidewalkStrips();
-  addSidewalks(scene, strips);
+  addSidewalks(scene, strips, sol);
   addCrosswalks(scene);
   addStreetFurniture(strips);
   parkVehicles();
@@ -472,15 +489,29 @@ function sidewalkStrips() {
   return list;
 }
 
-function addSidewalks(scene, list) {
+function addSidewalks(scene, list, sol) {
   const parts = [];
+  const echelle = 1.6; // un motif de pavés tous les 1,6 m
   for (const [alongZ, c, t0, t1] of list) {
     const length = t1 - t0;
     const g = new THREE.BoxGeometry(alongZ ? SIDEWALK : length, 0.1, alongZ ? length : SIDEWALK);
     g.translate(alongZ ? c : (t0 + t1) / 2, 0.05, alongZ ? (t0 + t1) / 2 : c);
-    parts.push(g.toNonIndexed());
+    const ng = g.toNonIndexed();
+    // coordonnées d'image calculées d'après la position dans le monde : les pavés gardent la même taille partout
+    const pos = ng.attributes.position, nor = ng.attributes.normal, uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (Math.abs(nor.getY(i)) > 0.5) { uv[i * 2] = x / echelle; uv[i * 2 + 1] = z / echelle; }
+      else { uv[i * 2] = (x + z) / echelle; uv[i * 2 + 1] = y / echelle; }
+    }
+    ng.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    parts.push(ng);
   }
-  scene.add(new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: 0.9 })));
+  const materiau = new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: 0.9 });
+  sol(materiau, 'sol_paves.jpg', echelle, echelle, echelle); // répétition 1 : les coordonnées sont déjà en mètres / 1,6
+  const mesh = new THREE.Mesh(mergeGeometries(parts), materiau);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
 }
 
 // Passages piétons : des bandes blanches en travers de chaque rue, près des carrefours

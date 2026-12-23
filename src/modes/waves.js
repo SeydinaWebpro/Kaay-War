@@ -12,6 +12,14 @@ const DELAI_PREMIERE_VAGUE = 5; // secondes avant la vague 1 (le temps de clique
 const DELAI_ENTRE_VAGUES = 3; // secondes entre la mort du dernier bot et la vague suivante
 const DISTANCE_MIN_JOUEUR = 10; // mètres : un bot n'apparaît pas à moins de 10 m du joueur (sauf s'il n'y a pas d'autre endroit)
 
+// Les règles du mode, en lecture seule : les menus les affichent (ils ne les inventent pas).
+export const REGLES = {
+  vagues: NB_VAGUES,
+  botsVague1: NB_BOTS_VAGUE_1,
+  botsEnPlus: BOTS_EN_PLUS_PAR_VAGUE,
+  pointsParBot: POINTS_PAR_BOT,
+};
+
 // events    : le bus d'événements du jeu (game.events)
 // list      : la liste des ennemis vivants (enemies.list, tenue à jour par le gestionnaire)
 // spawnAt   : fonction([x, y, z]) qui fait apparaître un bot à cette position

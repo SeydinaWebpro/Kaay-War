@@ -1618,5 +1618,93 @@ export const MODELS = {
       6.8
     ],
     "note": "avant (cabine) vers +Z ; 6,8 m"
+  },
+  "concrete_barrier": {
+    "file": "props/concrete_barrier.glb",
+    "category": "props",
+    "name": "Séparateur béton rouge",
+    "triangles": 2882,
+    "size": [
+      1.016,
+      1.743,
+      3.0
+    ]
+  },
+  "lockers_row": {
+    "file": "props/lockers_row.glb",
+    "category": "props",
+    "name": "Rangée de casiers",
+    "triangles": 2330,
+    "size": [
+      3.393,
+      1.85,
+      0.917
+    ]
+  },
+  "water_tower_building": {
+    "file": "buildings/water_tower_building.glb",
+    "category": "buildings",
+    "name": "Maison à château d'eau",
+    "triangles": 14530,
+    "size": [
+      6.555,
+      9.5,
+      6.555
+    ]
+  },
+  "cyberpunk_togg": {
+    "file": "vehicles/cyberpunk_togg.glb",
+    "category": "vehicles",
+    "name": "Togg cyberpunk",
+    "triangles": 26134,
+    "size": [
+      2.135,
+      1.28,
+      4.7
+    ]
+  },
+  "dodge_challenger": {
+    "file": "vehicles/dodge_challenger.glb",
+    "category": "vehicles",
+    "name": "Dodge Challenger",
+    "triangles": 5056,
+    "size": [
+      2.122,
+      1.434,
+      5.0
+    ]
+  },
+  "plymouth_volaire": {
+    "file": "vehicles/plymouth_volaire.glb",
+    "category": "vehicles",
+    "name": "Plymouth Volaire 1977",
+    "triangles": 4518,
+    "size": [
+      1.944,
+      1.496,
+      5.3
+    ]
+  },
+  "scifi_buggy": {
+    "file": "vehicles/scifi_buggy.glb",
+    "category": "vehicles",
+    "name": "Buggy sci-fi",
+    "triangles": 22440,
+    "size": [
+      2.357,
+      1.578,
+      3.6
+    ]
+  },
+  "inflatable_dinghy": {
+    "file": "vehicles/inflatable_dinghy.glb",
+    "category": "vehicles",
+    "name": "Zodiac pneumatique",
+    "triangles": 44367,
+    "size": [
+      2.114,
+      2.117,
+      5.5
+    ]
   }
 };

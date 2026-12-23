@@ -97,6 +97,8 @@ export function createWeapons(game, options = {}) {
   let recul = 0;       // 1 juste après un tir, redescend vers 0
   let flashRestant = 0; // temps restant d'affichage du flash de tir
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
+  const son = options.son ?? null;
+  let sonVideJoue = false; // le « clic » d'arme vide ne se répète pas en boucle
   let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
   const verrouille = () => document.pointerLockElement === canvas;
@@ -106,6 +108,7 @@ export function createWeapons(game, options = {}) {
     const a = arme();
     if (recharge > 0 || a.chargeur === a.def.tailleChargeur || a.reserve === 0) return;
     recharge = a.def.dureeRecharge;
+    son?.jouer('recharge');
   }
 
   function finirRecharge() {
@@ -120,6 +123,7 @@ export function createWeapons(game, options = {}) {
     armes[courante].modele.visible = false;
     courante = numero;
     armes[courante].modele.visible = true;
+    son?.jouer('changement');
     recharge = 0; // changer d'arme annule un rechargement en cours
     delai = DELAI_CHANGEMENT;
     recul = 0;
@@ -162,14 +166,21 @@ export function createWeapons(game, options = {}) {
   function ramasser() {
     const item = pickups.plusProche(game.camera.position.x, game.camera.position.z);
     if (!item) return;
-    const possedee = armes.find((a) => a.def === item.def);
+    pickups.retirer(item);
+    prendreArme(item.def, item.chargeur, item.reserve);
+  }
+
+  // Prend une arme (du sol ou d'une boîte de butin), en main sans la poser avant :
+  //  - même arme que l'une des nôtres : on prend seulement ses munitions ;
+  //  - sinon : elle remplace l'arme en main, qui tombe par terre avec ses munitions.
+  function prendreArme(def, chargeur, reserve) {
+    son?.jouer('ramasser');
+    const possedee = armes.find((a) => a.def === def);
     if (possedee) {
-      possedee.reserve += item.chargeur + item.reserve;
-      pickups.retirer(item);
+      possedee.reserve += chargeur + reserve;
       return;
     }
-    const ancienne = remplacerPlace(courante, item.def, item.chargeur, item.reserve);
-    pickups.retirer(item);
+    const ancienne = remplacerPlace(courante, def, chargeur, reserve);
     const { x, z } = pointDeLacher();
     pickups.poser(ancienne.def, ancienne.chargeur, ancienne.reserve, x, z);
   }
@@ -196,6 +207,7 @@ export function createWeapons(game, options = {}) {
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
     if (e.code === 'KeyR') demarrerRecharge();
+    if (options.clavierPris?.(e.code)) return; // une boîte de butin utilise E et les chiffres
     if (e.code === 'KeyE') ramasser();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
     const m = /^Digit(\d)$/.exec(e.code);
@@ -211,6 +223,7 @@ export function createWeapons(game, options = {}) {
   function tir() {
     const a = arme();
     a.chargeur -= 1;
+    son?.jouer('tir', { arme: a.def.nom, puissance: Math.min(1, a.def.degats / 100 + (a.def.plombs ? 0.4 : 0)), grave: a.def.plombs ? 0.9 : Math.min(1, a.def.degats / 100) });
     delai = a.def.delai;
     recul = 1;
     // Flash à la bouche du canon : taille un peu différente à chaque tir
@@ -246,6 +259,9 @@ export function createWeapons(game, options = {}) {
 
   return {
     listePickups: () => pickups.liste(),
+    prendreArme,
+    // Pour le sac : [{ nom, chargeur, reserve, courante }]
+    listeArmes: () => armes.map((a, i) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, courante: i === courante })),
     // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
     setFovBase(v) {
       fovBase = v;
@@ -330,9 +346,11 @@ export function createWeapons(game, options = {}) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();
+          else if (a.reserve === 0) { if (!sonVideJoue) { son?.jouer('vide'); sonVideJoue = true; } }
           else demarrerRecharge(); // chargeur vide : on recharge tout seul
         }
       }
+      if (!enTrain && !clic) sonVideJoue = false;
       clic = false; // un clic ne compte que pour l'image où il a lieu
 
       // Armes au sol : elles tournent ; si l'une est à portée, on l'indique à l'écran
