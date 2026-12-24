@@ -60,6 +60,10 @@ export function createWeapons(game, options = {}) {
   const armes = ARMES_DEPART.map((def) => creerArme(def));
   let courante = 0;
   armes[courante].modele.visible = true;
+  // Mains vides : deux poings gantés attachés à la caméra, visibles seulement quand les armes sont rangées
+  const poings = creerMains(THREE, { mains: { droite: [0.2, -0.34, -0.42], gauche: [-0.2, -0.34, -0.42] } });
+  poings.groupe.visible = false;
+  game.camera.add(poings.groupe);
 
   // Remplace l'arme de la place `i` par `def` (avec ses munitions) et renvoie l'ancienne arme.
   function remplacerPlace(i, def, chargeur, reserve) {
@@ -104,6 +108,7 @@ export function createWeapons(game, options = {}) {
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
   const son = options.son ?? null;
   let sonVideJoue = false; // le « clic » d'arme vide ne se répète pas en boucle
+  let rangee = false;  // armes rangées : mains vides (touche X), on court plus vite mais on ne tire pas
   let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
   const verrouille = () => document.pointerLockElement === canvas;
@@ -123,8 +128,25 @@ export function createWeapons(game, options = {}) {
     a.reserve -= prise;
   }
 
+  function ranger(valeur) {
+    if (rangee === valeur) return;
+    rangee = valeur;
+    recharge = 0; recul = 0; delai = DELAI_CHANGEMENT; visee = false; enTrain = false;
+    cacherFlash();
+    armes[courante].modele.visible = !rangee;
+    poings.groupe.visible = rangee;
+    son?.jouer('changement');
+  }
+
   function changerArme(numero) {
-    if (numero === courante || numero < 0 || numero >= armes.length) return;
+    if (numero < 0 || numero >= armes.length) return;
+    if (rangee) { // les armes étaient rangées : on sort celle demandée
+      armes[courante].modele.visible = false;
+      courante = numero;
+      ranger(false);
+      return;
+    }
+    if (numero === courante) return;
     armes[courante].modele.visible = false;
     courante = numero;
     armes[courante].modele.visible = true;
@@ -188,11 +210,12 @@ export function createWeapons(game, options = {}) {
     const ancienne = remplacerPlace(courante, def, chargeur, reserve);
     const { x, z } = pointDeLacher();
     pickups.poser(ancienne.def, ancienne.chargeur, ancienne.reserve, x, z);
+    if (rangee) ranger(false); // on prend une arme : on la sort
   }
 
   // Le clic qui capture la souris ne tire pas : à ce moment elle n'est pas encore capturée.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && verrouille() && actif) {
+    if (e.button === 0 && verrouille() && actif && !rangee) {
       enTrain = true;
       clic = true;
     }
@@ -203,7 +226,7 @@ export function createWeapons(game, options = {}) {
   });
   // Clic droit maintenu = viser. Pas de menu du navigateur pendant le jeu.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 2 && verrouille() && actif) visee = true;
+    if (e.button === 2 && verrouille() && actif && !rangee) visee = true;
   });
   document.addEventListener('contextmenu', (e) => {
     if (verrouille()) e.preventDefault();
@@ -211,7 +234,8 @@ export function createWeapons(game, options = {}) {
   window.addEventListener('blur', () => { visee = false; });
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
-    if (e.code === 'KeyR') demarrerRecharge();
+    if (e.code === 'KeyX') { ranger(!rangee); return; } // ranger / sortir l'arme
+    if (e.code === 'KeyR' && !rangee) demarrerRecharge();
     if (options.clavierPris?.(e.code)) return; // une boîte de butin utilise E et les chiffres
     if (e.code === 'KeyE') ramasser();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
@@ -290,6 +314,20 @@ export function createWeapons(game, options = {}) {
     a.mains.gauche.position.y = a.mains.gauche.userData.reposY + gaucheY;
   }
 
+  // Mains vides : les bras se balancent en alternance quand on marche ou court (comme un vrai sprint)
+  let phasePoings = 0;
+  function animerPoings(dt) {
+    if (!rangee) return;
+    const m = options.mouvement?.() ?? {};
+    const amp = m.auSol ? Math.min(1, (m.vitesse ?? 0) / 8) : 0;
+    if (amp > 0.01) phasePoings += dt * (m.court ? 13 : 9);
+    const balance = Math.sin(phasePoings) * (m.court ? 0.2 : 0.11) * amp;
+    const base = { droite: [0.2, -0.34, -0.42], gauche: [-0.2, -0.34, -0.42] };
+    poings.droite.position.set(base.droite[0], base.droite[1] + Math.abs(Math.cos(phasePoings)) * 0.03 * amp, base.droite[2] + balance);
+    poings.gauche.position.set(base.gauche[0], base.gauche[1] + Math.abs(Math.sin(phasePoings)) * 0.03 * amp, base.gauche[2] - balance);
+    if (m.glisse) { poings.droite.position.y -= 0.05; poings.gauche.position.y -= 0.05; }
+  }
+
   // Écart maximum du prochain tir (radians) : base + ouverture due aux tirs précédents, deux fois plus serré en visée.
   function dispersionActuelle(a) {
     return ((a.def.dispersion ?? 0) + a.ouverture) * (1 - 0.5 * niveauVisee);
@@ -298,6 +336,7 @@ export function createWeapons(game, options = {}) {
   return {
     listePickups: () => pickups.liste(),
     prendreArme,
+    ranger, // ranger(true) : mains vides ; ranger(false) : sortir l'arme
     // Pour le sac : [{ nom, chargeur, reserve, courante }]
     listeArmes: () => armes.map((a, i) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, courante: i === courante })),
     // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
@@ -316,6 +355,7 @@ export function createWeapons(game, options = {}) {
     },
     // Réapparition : armes de départ avec munitions pleines, arme 1 en main, armes du sol remises en place.
     reset() {
+      rangee = false; poings.groupe.visible = false;
       ARMES_DEPART.forEach((def, i) => {
         if (armes[i].def === def) {
           armes[i].chargeur = def.tailleChargeur;
@@ -360,6 +400,7 @@ export function createWeapons(game, options = {}) {
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,
+      rangee, // true = mains vides
       progressionRecharge: recharge > 0 ? 1 - recharge / (arme().def.dureeRecharge || 1) : 0, // 0 -> 1 pendant le rechargement (cercle au centre)
       armes: armes.map((a) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, tailleChargeur: a.def.tailleChargeur })),
       visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
@@ -382,7 +423,7 @@ export function createWeapons(game, options = {}) {
           recharge = 0;
           finirRecharge();
         }
-      } else if (actif && verrouille() && delai === 0) {
+      } else if (actif && !rangee && verrouille() && delai === 0) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();
@@ -407,13 +448,13 @@ export function createWeapons(game, options = {}) {
       }
 
       // Visée : transition douce, zoom de la caméra, arme ramenée au centre de l'écran
-      const cible = visee && actif ? 1 : 0;
+      const cible = visee && actif && !rangee ? 1 : 0;
       const pas = VITESSE_VISEE * dt;
       niveauVisee += Math.max(-pas, Math.min(pas, cible - niveauVisee));
       appliquerFov();
       const v = niveauVisee;
       // Arme à lunette en pleine visée : on regarde à travers la lunette (dessinée par le HUD), l'arme disparaît
-      a.modele.visible = !(a.def.lunette && v > 0.85);
+      a.modele.visible = !rangee && !(a.def.lunette && v > 0.85);
       // Position de l'arme en visée : au centre (x = 0), un peu plus haut. `positionVisee` dans la
       // définition de l'arme peut la régler à la main ([droite, haut, devant]).
       const pv = a.def.positionVisee ?? [0, a.base.y + 0.07, a.base.z + 0.05];
@@ -429,6 +470,7 @@ export function createWeapons(game, options = {}) {
       a.modele.rotation.x = reculEffectif * 0.15 * a.def.recul;
       a.modele.rotation.z = 0;
       animerMains(a, dt, v);
+      animerPoings(dt);
 
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {

@@ -322,6 +322,7 @@ export function createPlayer(game) {
       const etatArme = weapons.getState();
       look.setFacteur(baseFov ? game.camera.fov / baseFov : 1);
       movement.setVisee(etatArme.visee > 0.5);
+      movement.setMainsVides(etatArme.rangee);
       // Trousses de soins : on les ramasse en marchant dessus, si on a perdu de la vie
       const pos = game.camera.position;
       // Les trousses du sol vont dans le sac (si la place le permet)

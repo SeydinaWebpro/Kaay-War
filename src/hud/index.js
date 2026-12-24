@@ -312,7 +312,7 @@ export function createHud(game) {
         remplissageArmure.style.width = Math.min(100, arm) + '%';
       }
       direction.maj(etat.ennemisProches ?? [], etat.porteeEnnemis);
-      barreArmes.maj(etat);
+      barreArmes.maj(etat.rangee ? { ...etat, index: -1 } : etat); // mains vides : aucune arme n'est mise en avant
       progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);
       if (etat.invite !== undefined && etat.invite !== derniereInvite) {
         derniereInvite = etat.invite;

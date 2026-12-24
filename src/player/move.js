@@ -14,6 +14,7 @@
 // Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
 // balles) ne servent PAS au déplacement : elles bloqueraient les portes.
 const VITESSE_MARCHE = 5;      // mètres par seconde
+const BONUS_MAINS_VIDES = 1.15; // mains vides (armes rangées) : on va 15 % plus vite
 const FACTEUR_VISEE = 0.6;     // en visée, on marche à 60 % de la vitesse
 const VITESSE_COURSE = 8;      // Maj enfoncée, en avançant (pas accroupi)
 const VITESSE_ACCROUPI = 2.5;
@@ -51,6 +52,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   let vitesseVerticale = 0;
   let auSol = true;
   let accroupi = false;
+  let mainsVides = false;      // armes rangées : un peu plus rapide
   let vise = false;            // en visée : plus lent, pas de course
   let mort = false;            // mort : plus de déplacement, la caméra tombe au sol
   let hauteurYeux = YEUX_DEBOUT;
@@ -106,6 +108,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   return {
     isCrouching: () => accroupi,
     isSliding: () => glisse !== null,
+    setMainsVides(valeur) { mainsVides = !!valeur; },
     setVisee(valeur) {
       vise = valeur;
     },
@@ -178,7 +181,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
           // On court seulement en avançant (tout droit ou en diagonale avant), jamais accroupi.
           const court = pressee('course') === 1 && avance > 0 && !accroupi && !vise;
           const base = accroupi ? VITESSE_ACCROUPI : court ? VITESSE_COURSE : VITESSE_MARCHE;
-          const vitesse = vise ? base * FACTEUR_VISEE : base;
+          const vitesse = (vise ? base * FACTEUR_VISEE : base) * (mainsVides ? BONUS_MAINS_VIDES : 1);
           dx = (x / longueur) * vitesse * dt;
           dz = (z / longueur) * vitesse * dt;
         }
