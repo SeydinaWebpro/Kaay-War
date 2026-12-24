@@ -2,15 +2,18 @@
 //   Tab : ouvre le menu du sac (transparent, voir menu-objets.js ; le jeu est en pause pendant qu'on clique)
 //   H   : utiliser un kit médical (soin de 50 points en 2 secondes ; on ne peut pas tirer pendant ce temps,
 //         et être touché interrompt le soin sans perdre le kit)
+//   F   : lancer une grenade (voir weapons/grenades.js)
 //   G   : utiliser un lot de munitions (remplit la réserve des armes en main, comme une caisse)
 export const KITS_MAX = 5;
 export const LOTS_MAX = 4;
+export const GRENADES_MAX = 5;
 export const SOIN = 50;
 export const DUREE_SOIN = 2;
 
 export function createSac(game, { soigner, vieActuelle, vieMax = 100, ajouterMunitions, peutRecevoirMunitions, listeArmes, bloquerTir, estMort, son } = {}) {
   let kits = 0;
   let lots = 0;
+  let grenades = 0;
   let soinRestant = 0; // > 0 : un soin est en cours
 
   // --- Message en bas de l'écran (le menu d'objets, lui, est dans menu-objets.js) ---
@@ -50,6 +53,15 @@ export function createSac(game, { soigner, vieActuelle, vieMax = 100, ajouterMun
       dire('Munitions ramassées (' + lots + '/' + LOTS_MAX + ')');
       return true;
     },
+    ajouterGrenade() {
+      if (grenades >= GRENADES_MAX) { dire('Sac plein : plus de place pour une grenade'); return false; }
+      grenades++;
+      son?.jouer('ramasser');
+      dire('Grenade ramassée (' + grenades + '/' + GRENADES_MAX + ')');
+      return true;
+    },
+    retirerGrenade() { if (grenades <= 0) return false; grenades--; return true; },
+    peutAjouterGrenade: () => grenades < GRENADES_MAX,
     peutAjouterKit: () => kits < KITS_MAX,
     peutAjouterLot: () => lots < LOTS_MAX,
     utiliserKit() {
@@ -72,12 +84,13 @@ export function createSac(game, { soigner, vieActuelle, vieMax = 100, ajouterMun
       return true;
     },
     annulerSoin,
+    dire,
     // Déposer : sort un kit / un lot du sac (le menu d'objets les met dans une boîte)
     retirerKit() { if (kits <= 0) return false; kits--; return true; },
     retirerLot() { if (lots <= 0) return false; lots--; return true; },
-    limites: () => ({ kitsMax: KITS_MAX, lotsMax: LOTS_MAX }),
+    limites: () => ({ kitsMax: KITS_MAX, lotsMax: LOTS_MAX, grenadesMax: GRENADES_MAX }),
     enSoin: () => soinRestant > 0,
-    etat: () => ({ kits, lots, soinRestant }),
+    etat: () => ({ kits, lots, grenades, soinRestant }),
     progressionSoin: () => (soinRestant > 0 ? 1 - soinRestant / DUREE_SOIN : 0),
     update(dt) {
       if (soinRestant > 0) {
@@ -97,7 +110,7 @@ export function createSac(game, { soigner, vieActuelle, vieMax = 100, ajouterMun
       }
     },
     reset() {
-      kits = 0; lots = 0; soinRestant = 0; delaiMessage = 0;
+      kits = 0; lots = 0; grenades = 0; soinRestant = 0; delaiMessage = 0;
       message.style.display = 'none';
     },
   };

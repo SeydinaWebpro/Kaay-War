@@ -62,6 +62,7 @@ export function createButin(game, { son } = {}) {
     }];
     if (Math.random() < 0.6) contenu.push({ type: 'munitions', variante: 'sac', quantite: 1 });
     if (Math.random() < 0.35) contenu.push({ type: 'soin', quantite: 1 });
+    if (Math.random() < 0.25) contenu.push({ type: 'grenade', quantite: 1 + Math.floor(Math.random() * 2) });
     if (Math.random() < 0.15) contenu.push({ type: 'gilet', quantite: 1, valeur: 100 });
     return contenu;
   }
