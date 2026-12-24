@@ -1,4 +1,6 @@
 // Déplacement : Z Q S D (position des touches, AZERTY), Espace = saut, C = accroupi, Maj = courir.
+// Glissade : en COURANT (Maj + avancer), appuyer sur C lance une glissade (élan fort qui ralentit, corps très bas, ~0,85 s).
+// À l'arrêt ou en marchant, C = accroupi normal. Espace pendant la glissade : on se relève en sautant.
 //
 // Collisions, deux modes :
 // - Monde complet (B fournit world.resolveMove et world.groundHeightAt) : les murs fins, les
@@ -25,6 +27,12 @@ const YEUX_ACCROUPI = 1.1;
 const YEUX_MORT = 0.4;         // la caméra tombe près du sol
 const HAUTEUR_PETITE_BOITE = 1.5; // dans le monde complet : en dessous, la boîte bloque comme avant
 const EPS = 1e-4;
+const DUREE_GLISSADE = 0.85;   // secondes
+const VITESSE_GLISSADE = 11;   // départ (m/s) ; ralentit jusqu'à VITESSE_FIN_GLISSADE
+const VITESSE_FIN_GLISSADE = 3;
+const YEUX_GLISSADE = 0.75;    // la caméra descend plus bas qu'accroupi
+const TEMPS_COURSE_MIN = 0.25; // il faut déjà courir depuis un instant (sinon Maj + avant + C ensemble = marche accroupie)
+const PAUSE_GLISSADE = 0.6;    // temps avant de pouvoir glisser de nouveau
 
 const TOUCHES = {
   avant: 'KeyW',   // Z sur AZERTY
@@ -46,6 +54,10 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   let vise = false;            // en visée : plus lent, pas de course
   let mort = false;            // mort : plus de déplacement, la caméra tombe au sol
   let hauteurYeux = YEUX_DEBOUT;
+  let glisse = null;           // { restant, x, z } pendant une glissade (x, z = direction)
+  let pause = 0;               // attente avant la prochaine glissade
+  let courseDepuis = 0;        // depuis combien de secondes on court sans s'arrêter
+  let cAvant = false;          // la touche C était-elle enfoncée à l'image précédente ?
 
   document.addEventListener('keydown', (e) => {
     // Évite que la barre d'espace fasse défiler la page pendant le jeu.
@@ -93,17 +105,20 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
 
   return {
     isCrouching: () => accroupi,
+    isSliding: () => glisse !== null,
     setVisee(valeur) {
       vise = valeur;
     },
     isDead: () => mort,
     setDead(valeur) {
       mort = valeur;
+      if (valeur) glisse = null;
     },
     // Remet le joueur debout, vivant, aux pieds du point donné.
     reset(x, y, z) {
       mort = false;
       accroupi = false;
+      glisse = null; pause = 0; cAvant = false;
       vitesseVerticale = 0;
       auSol = true;
       piedsY = y;
@@ -118,7 +133,22 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       const mondeComplet = monde();
 
       // --- Accroupi : on ne se relève pas s'il y a un plafond au-dessus ---
-      const veutEtreAccroupi = actif && pressee('accroupi') === 1;
+      const cEnfoncee = actif && pressee('accroupi') === 1;
+      const cVientDAppuyer = cEnfoncee && !cAvant;
+      cAvant = cEnfoncee;
+      pause = Math.max(0, pause - dt);
+      const courtMaintenant = actif && pressee('course') === 1 && pressee('avant') - pressee('arriere') > 0 && auSol && !accroupi && !vise;
+      courseDepuis = courtMaintenant ? courseDepuis + dt : 0;
+      // Glissade : C pressée en courant (Maj + avancer), au sol, pas en visée, pas déjà accroupi
+      if (cVientDAppuyer && !glisse && auSol && pause === 0 && !accroupi && !vise && courseDepuis >= TEMPS_COURSE_MIN) {
+        const avance = pressee('avant') - pressee('arriere'), cote = pressee('droite') - pressee('gauche');
+        const yaw = look.getYaw();
+        const gx = -Math.sin(yaw) * avance + Math.cos(yaw) * cote, gz = -Math.cos(yaw) * avance - Math.sin(yaw) * cote;
+        const l = Math.hypot(gx, gz);
+        glisse = { restant: DUREE_GLISSADE, x: gx / l, z: gz / l };
+      }
+      if (glisse && (!actif || !auSol || pressee('saut') === 1)) { glisse = null; pause = PAUSE_GLISSADE; } // en l'air ou saut : fini
+      const veutEtreAccroupi = cEnfoncee || glisse !== null;
       if (veutEtreAccroupi) {
         accroupi = true;
       } else if (accroupi) {
@@ -131,7 +161,13 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       // --- Déplacement à plat, un axe après l'autre (on glisse le long des murs) ---
       let dx = 0;
       let dz = 0;
-      if (actif) {
+      if (glisse) {
+        const p = 1 - glisse.restant / DUREE_GLISSADE; // 0 -> 1
+        const v = VITESSE_GLISSADE + (VITESSE_FIN_GLISSADE - VITESSE_GLISSADE) * p;
+        dx = glisse.x * v * dt;
+        dz = glisse.z * v * dt;
+        glisse.restant -= dt;
+      } else if (actif) {
         const avance = pressee('avant') - pressee('arriere');
         const cote = pressee('droite') - pressee('gauche');
         if (avance !== 0 || cote !== 0) {
@@ -169,6 +205,12 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
         world.resolveMove(position, RAYON, piedsY);
         px = position.x;
         pz = position.z;
+      }
+      if (glisse) {
+        // Un mur arrête la glissade : si on avance beaucoup moins que prévu, on s'arrête
+        const prevu = Math.hypot(dx, dz), reel = Math.hypot(px - camera.position.x, pz - camera.position.z);
+        if (prevu > 0 && reel < prevu * 0.3) glisse.restant = 0;
+        if (glisse.restant <= 0) { glisse = null; pause = PAUSE_GLISSADE; }
       }
       camera.position.x = px;
       camera.position.z = pz;
@@ -219,7 +261,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       piedsY = nouveauY;
 
       // --- Hauteur des yeux (transition douce debout <-> accroupi) ---
-      const cible = mort ? YEUX_MORT : accroupi ? YEUX_ACCROUPI : YEUX_DEBOUT;
+      const cible = mort ? YEUX_MORT : glisse ? YEUX_GLISSADE : accroupi ? YEUX_ACCROUPI : YEUX_DEBOUT;
       hauteurYeux += (cible - hauteurYeux) * Math.min(1, 12 * dt);
 
       camera.position.y = piedsY + hauteurYeux;
