@@ -5,9 +5,7 @@
 // Le sac occupe un tiers de l'écran en bas à gauche (il en « sort ») ; la caisse s'ouvre à sa droite.
 // On peut cliquer un objet, ou le GLISSER : vers « jeter » (jeterSac), vers la caisse (cliquerSac), de la caisse vers le sac (cliquerBoite).
 //   vignette = { type: 'arme'|'kit'|'munitions'|'grenade', nom, detail, quantite, badge, indice, actif }
-import { creerIcone, chargerImagesFournies, brancherRendu3D } from './icones.js';
-import { createRendu3D } from './icones3d.js';
-import { ARMES } from '../weapons/definitions.js';
+import { creerIcone, preparerImages } from './icones.js';
 
 const SEUIL_GLISSER = 6; // pixels : en dessous c'est un clic, au-dessus c'est un glisser-déposer
 const STYLE_PANNEAU =
@@ -34,8 +32,7 @@ export function createInventaire(game) {
     aide.style.cssText = 'position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:6px 14px;background:rgba(0,0,0,0.45);border-radius:8px;font-size:13px;opacity:0.9;pointer-events:none;text-shadow:0 1px 3px #000;';
     racine.append(colSac, colBoite, aide);
     document.body.append(racine);
-    chargerImagesFournies();
-    try { brancherRendu3D(createRendu3D(game), ARMES); } catch (e) { console.info('Images 3D des armes indisponibles :', e?.message ?? e); }
+    preparerImages(game);
     document.addEventListener('mousemove', (e) => { if (ouvert && drag) mouvement(e); });
     document.addEventListener('mouseup', (e) => { if (ouvert && drag) relacher(e); });
   }

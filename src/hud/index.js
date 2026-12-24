@@ -1,6 +1,9 @@
 // Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
 import { createCarte } from './carte.js';
+import { createBarreArmes } from './barre-armes.js';
+import { createProgression } from './progression.js';
+import { preparerImages } from './icones.js';
 
 export function createHud(game) {
   const carte = createCarte(game); // la grande carte (touche M) ; ses repères s'affichent aussi sur le radar
@@ -133,17 +136,12 @@ export function createHud(game) {
   blocVie.append(texteVie, fondVie);
   racine.append(blocVie);
 
-  // --- Munitions (en bas à droite) ---
-  const munitions = document.createElement('div');
-  munitions.style.cssText =
-    'position:absolute;right:24px;bottom:24px;font-size:28px;font-weight:bold;text-align:right;';
-  const nomArme = document.createElement('div');
-  nomArme.style.cssText = 'font-size:14px;font-weight:normal;';
-  const infoRecharge = document.createElement('div');
-  infoRecharge.style.cssText = 'font-size:14px;font-weight:normal;min-height:18px;';
-  const texteMunitions = document.createElement('div');
-  munitions.append(nomArme, infoRecharge, texteMunitions);
-  racine.append(munitions);
+  // --- Armes, munitions, kits et grenades (en bas à droite) et cercle de rechargement / soin (au centre) ---
+  preparerImages(game);
+  const barreArmes = createBarreArmes();
+  racine.append(barreArmes.element);
+  const progression = createProgression();
+  racine.append(progression.element);
 
   // --- Flash rouge sur les bords de l'écran quand le joueur est touché ---
   const flash = document.createElement('div');
@@ -199,14 +197,6 @@ export function createHud(game) {
   // Le flash se déclenche tout seul à chaque événement 'player:damaged' (voir CONTRACT.md).
   game?.events.on('player:damaged', ({ amount }) => flashDegats(amount));
 
-  // --- Barre d'armes (en bas, au centre) : une case par arme, celle en main est éclairée ---
-  const barreArmes = document.createElement('div');
-  barreArmes.style.cssText =
-    'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:8px;';
-  racine.append(barreArmes);
-  let casesArmes = [];
-  let dernieresNoms = null;
-
   // --- Message d'invite (au-dessus de la barre d'armes) : « E : ramasser ... » ---
   const texteInvite = document.createElement('div');
   texteInvite.style.cssText =
@@ -238,10 +228,6 @@ export function createHud(game) {
 
   // On ne touche à la page que si une valeur a changé.
   let derniereVie = null;
-  let dernierTexteMunitions = null;
-  let dernierRecharge = null;
-  let dernierNom = null;
-  let dernierIndex = null;
 
   let radarVoulu = true; // réglage du joueur : radar affiché ou non
   return {
@@ -299,45 +285,11 @@ export function createHud(game) {
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
-      // Barre d'armes : on refait les cases quand les armes portées changent, puis on éclaire celle en main.
-      const cleNoms = etat.noms ? etat.noms.join('|') : null;
-      if (etat.noms && cleNoms !== dernieresNoms) {
-        dernieresNoms = cleNoms;
-        barreArmes.replaceChildren();
-        casesArmes = etat.noms.map((n, i) => {
-          const c = document.createElement('div');
-          c.textContent = (i + 1) + '  ' + n;
-          c.style.cssText = 'padding:6px 12px;font-size:14px;border:1px solid #fff;';
-          barreArmes.append(c);
-          return c;
-        });
-        dernierIndex = null; // force le style « arme en main » sur les nouvelles cases
-      }
+      barreArmes.maj(etat);
+      progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);
       if (etat.invite !== undefined && etat.invite !== derniereInvite) {
         derniereInvite = etat.invite;
         texteInvite.textContent = etat.invite;
-      }
-      if (etat.index !== dernierIndex) {
-        dernierIndex = etat.index;
-        casesArmes.forEach((c, i) => {
-          const active = i === etat.index;
-          c.style.background = active ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.5)';
-          c.style.color = active ? '#000' : '#fff';
-          c.style.textShadow = active ? 'none' : '0 0 4px #000';
-        });
-      }
-      if (etat.nom !== dernierNom) {
-        dernierNom = etat.nom;
-        nomArme.textContent = etat.nom ?? '';
-      }
-      const t = etat.chargeur + ' / ' + etat.reserve;
-      if (t !== dernierTexteMunitions) {
-        dernierTexteMunitions = t;
-        texteMunitions.textContent = t;
-      }
-      if (etat.rechargement !== dernierRecharge) {
-        dernierRecharge = etat.rechargement;
-        infoRecharge.textContent = etat.rechargement ? 'Rechargement...' : '';
       }
     },
   };

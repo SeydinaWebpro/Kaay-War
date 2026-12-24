@@ -322,6 +322,8 @@ export function createWeapons(game, options = {}) {
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,
+      progressionRecharge: recharge > 0 ? 1 - recharge / (arme().def.dureeRecharge || 1) : 0, // 0 -> 1 pendant le rechargement (cercle au centre)
+      armes: armes.map((a) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, tailleChargeur: a.def.tailleChargeur })),
       visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
       lunette: arme().def.lunette ? niveauVisee : 0, // > 0 : le HUD dessine la lunette (sniper)
       dispersion: dispersionActuelle(arme()), // écart du prochain tir en radians (le viseur s'ouvre avec)

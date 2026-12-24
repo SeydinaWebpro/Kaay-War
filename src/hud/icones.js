@@ -22,8 +22,20 @@ export function chargerImagesFournies(base = './icones/') {
 // Photographe 3D branché par l'inventaire : { obtenir(id, quand), enCache(id) } et la table nom d'arme -> id du modèle
 let photographe = null;
 let modelesParNom = {};
+let version = 0; // change quand le photographe est branché : les interfaces refont leurs images
+export const versionImages = () => version;
+let preparees = false;
+// À appeler une fois (HUD ou inventaire) : charge les PNG fournis et branche le photographe 3D, sans bloquer le jeu.
+export function preparerImages(game) {
+  if (preparees) return;
+  preparees = true;
+  chargerImagesFournies();
+  Promise.all([import('./icones3d.js'), import('../weapons/definitions.js')])
+    .then(([m, d]) => brancherRendu3D(m.createRendu3D(game), d.ARMES))
+    .catch((e) => console.info('Images 3D des armes indisponibles :', e?.message ?? e));
+}
 export function brancherRendu3D(rendu, definitions) {
-  photographe = rendu;
+  photographe = rendu; version++;
   modelesParNom = {};
   for (const d of definitions ?? []) if (d.modeleId) modelesParNom[cle(d.nom)] = d.modeleId;
 }

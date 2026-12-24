@@ -78,6 +78,7 @@ export function createSac(game, { soigner, vieActuelle, vieMax = 100, ajouterMun
     limites: () => ({ kitsMax: KITS_MAX, lotsMax: LOTS_MAX }),
     enSoin: () => soinRestant > 0,
     etat: () => ({ kits, lots, soinRestant }),
+    progressionSoin: () => (soinRestant > 0 ? 1 - soinRestant / DUREE_SOIN : 0),
     update(dt) {
       if (soinRestant > 0) {
         soinRestant -= dt;
