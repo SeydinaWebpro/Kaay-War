@@ -20,6 +20,8 @@ const EXPOSITION_RENDU = reglage('expo', 1.0);
 // Pour les voir : ajoute ?lourds=1 à l'adresse du jeu (ou mets true ici).
 const VEHICULES_LOURDS = OPTIONS.get('lourds') === '1';
 const MAX_GARES = 26;       // nombre maximum de voitures garées au hasard (chacune pèse 10 000 triangles)
+// Éléments « de réserve » (ambulances, passants/personnages) : retirés de la carte pour l'instant, rangés dans le dépôt (voir island.js). ?depot=1 les montre alignés hors de l'île.
+export const EN_RESERVE = ['ambulance'];
 const DISTANCE_AFFICHAGE = 120; // véhicules, caisses et passants plus loin que ça (m) ne sont pas dessinés : le jeu va plus vite
 
 export const CITY_HALF = 72;   // la ville fait 144 m x 144 m (de -72 à +72)
@@ -82,7 +84,7 @@ const PLAN_VEHICLES = [
 // Caisses de ravitaillement (couverture) sur la place
 const PLAN_PROPS = [['vintage_gas_pump', -28.3, 22, 90], ['vintage_gas_pump', -28.3, 25, 90], ['supply_drop_crate', 10, -20, 20], ['supply_drop_crate', -12, 18, -30], ['supply_drop_crate', 18, 10, 0], ['supply_drop_crate', -20, -16, 45], ['supply_drop_crate', 32, 48, 0], ['supply_drop_crate', -32, 48, 0]];
 // Passants immobiles : [id, x, z, rotation]. Un passant trop près d'un point d'apparition ou d'un obstacle est ignoré.
-const PASSANTS = [
+export const PASSANTS = [
   // place centrale
   ['fashionable_girl', -6, -14, 30], ['teenager_hoodie', 14, -14, 200], ['cartoon_girl', -18, 14, 120], ['male_base_mesh', 18, 16, -60],
   ['gamer_girl', -12, -24, 0], ['violet_punk_girl', 22, -2, 90], ['biker', -22, 4, 90], ['labrador_retriever', 4, 18, 200],
@@ -204,7 +206,7 @@ export function createCity(game, colliders, collision, options = {}) {
     return [hx, hz, [w, h, d]];
   };
   for (const [id, x, z, degrees] of [...PLAN_VEHICLES, ...PLAN_PROPS]) {
-    if (!MODELS[id]) continue;
+    if (!MODELS[id] || EN_RESERVE.includes(id)) continue;
     const f = fits(id, x, z, degrees);
     if (!f) { console.warn('[ville] emplacement refusé (collision) :', id, x, z); continue; }
     solid(x - f[0], z - f[1], x + f[0], z + f[1], f[2][1]);
@@ -224,7 +226,7 @@ export function createCity(game, colliders, collision, options = {}) {
   addCrosswalks(scene);
   addStreetFurniture(strips);
   parkVehicles();
-  addPassants();
+  // (passants retirés : voir EN_RESERVE / dépôt)
 
   function overlapsSolid(minX, minZ, maxX, maxZ, margin) {
     return colliders.some((b, i) => i >= 4 && minX < b.max.x + margin && maxX > b.min.x - margin && minZ < b.max.z + margin && maxZ > b.min.z - margin);

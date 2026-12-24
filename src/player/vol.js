@@ -22,7 +22,8 @@ const PARA_AVANT = 11;         // m/s : avance sous parachute (Z)
 const PARA_COTE = 6;           // m/s
 const ACCEL = 18;              // m/s² : rapidité avec laquelle on atteint la vitesse voulue
 const ACCEL_PARA = 20;         // m/s² : freinage à l'ouverture du parachute (de 58 à 6,5 m/s en ~2,6 s, ~65 m)
-const OUVERTURE_AUTO = 150;    // m au-dessus du sol : le parachute s'ouvre tout seul
+const OUVERTURE_AUTO = 150;    // m au-dessus du sol : le parachute s'ouvre tout seul (150 m au plus ; 90 m au moins pour sauter d'un avion bas)
+const OUVERTURE_MIN = 90;      // m : il faut ~82 m pour freiner de 58 à 6,5 m/s
 const VITESSE_SECURITE = 14;   // m/s : au-delà, l'atterrissage fait mal
 const DEGATS_PAR_MS = 5;       // points de vie par m/s au-dessus de la vitesse de sécurité
 
@@ -75,12 +76,45 @@ export function createVol(game, { look, movement, bloquerArmes, degats, son } = 
   };
 
   function afficher() {
-    if (!phase) { hud.style.display = 'none'; return; }
+    if (!phase) { hud.style.display = 'none'; atmosphereNormale(); sons(); return; }
     hud.style.display = 'block';
     const hauteur = Math.max(0, camera.position.y - HAUTEUR_YEUX - sol(camera.position.x, camera.position.z, camera.position.y - HAUTEUR_YEUX));
+    atmosphere(hauteur);
+    sons();
     if (phase === 'avion') hud.textContent = 'Dans l\u2019avion · Espace : sauter';
     else if (phase === 'chute') hud.textContent = `Chute libre · ${Math.round(hauteur)} m · ${Math.round(v.y)} m/s · Espace : parachute`;
     else hud.textContent = `Parachute · ${Math.round(hauteur)} m · Z : avancer, Q/D : virer`;
+  }
+
+  // --- Atmosphère : de haut, la brume est lointaine et la caméra voit loin ; plus on descend, plus tout devient net ---
+  let base = null; // réglages normaux de la brume et de la caméra, retenus au début du vol
+  function atmosphere(hauteur) {
+    const brume = game.scene?.fog;
+    if (!base) base = { near: brume?.near, far: brume?.far, camFar: camera.far };
+    const h = Math.max(0, hauteur);
+    if (brume && Number.isFinite(base.far)) {
+      brume.near = base.near + 0.3 * h;
+      brume.far = base.far + 2.5 * h; // de très haut, l'île est voilée de loin et se précise en descendant
+    }
+    if (Number.isFinite(base.camFar)) {
+      const loin = Math.min(3500, Math.max(base.camFar, (brume?.far ?? base.camFar) + 100));
+      if (Math.abs(camera.far - loin) > 10) { camera.far = loin; camera.updateProjectionMatrix?.(); }
+    }
+  }
+  function atmosphereNormale() {
+    if (!base) return;
+    const brume = game.scene?.fog;
+    if (brume && Number.isFinite(base.far)) { brume.near = base.near; brume.far = base.far; }
+    if (Number.isFinite(base.camFar)) { camera.far = base.camFar; camera.updateProjectionMatrix?.(); }
+    base = null;
+  }
+  let depuisSaut = 0;
+  let seuilOuverture = OUVERTURE_AUTO; // fixé à chaque saut selon la hauteur de départ
+  function sons() {
+    if (!phase) { son?.ambiance?.({ moteur: 0, vent: 0 }); return; }
+    if (phase === 'avion') son?.ambiance?.({ moteur: 0.8, vent: 0.1 });
+    else if (phase === 'chute') son?.ambiance?.({ moteur: Math.max(0, 0.35 - depuisSaut * 0.15), vent: 0.3 + 0.7 * Math.min(1, v.y / 58) });
+    else son?.ambiance?.({ moteur: 0, vent: 0.15 + 0.15 * Math.min(1, v.y / 20) });
   }
 
   const pressee = (nom) => (touches.has(TOUCHES[nom]) ? 1 : 0);
@@ -88,6 +122,10 @@ export function createVol(game, { look, movement, bloquerArmes, degats, son } = 
   function sauter(x, y, z, heritage = null) {
     if (phase === 'chute' || phase === 'parachute') return false;
     phase = 'chute';
+    depuisSaut = 0;
+    // Sauter de haut : on garde 150 m ; d'un avion bas (170 m), le parachute s'ouvre plus bas pour que la chute dure un peu
+    const hauteurSaut = y - HAUTEUR_YEUX - sol(x, z, y - HAUTEUR_YEUX);
+    seuilOuverture = Math.min(OUVERTURE_AUTO, Math.max(OUVERTURE_MIN, hauteurSaut * 0.5));
     positionAvion = null;
     camera.position.set(x, y, z);
     v.x = heritage?.x ?? 0; v.y = 0; v.z = heritage?.z ?? 0;
@@ -105,7 +143,7 @@ export function createVol(game, { look, movement, bloquerArmes, degats, son } = 
     voile.position.set(p.x, p.y + 2.6, p.z);
     voile.rotation.y = look.getYaw();
     game.events?.emit?.('player:parachute', { x: p.x, y: p.y, z: p.z });
-    son?.jouer('munitions'); // « clac » de l'ouverture
+    son?.jouer('ouverture');
     afficher();
     return true;
   }
@@ -173,6 +211,7 @@ export function createVol(game, { look, movement, bloquerArmes, degats, son } = 
         afficher();
         return;
       }
+      depuisSaut += dt;
       const yaw = look.getYaw();
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw);   // devant
       const rx = Math.cos(yaw), rz = -Math.sin(yaw);    // à droite
@@ -210,7 +249,7 @@ export function createVol(game, { look, movement, bloquerArmes, degats, son } = 
       p.set(pos.x, piedsApres + HAUTEUR_YEUX, pos.z);
 
       // Parachute automatique : on ne s'écrase pas par distraction
-      if (phase === 'chute' && piedsApres - sol(pos.x, pos.z, piedsApres) < OUVERTURE_AUTO) ouvrirParachute();
+      if (phase === 'chute' && piedsApres - sol(pos.x, pos.z, piedsApres) < seuilOuverture) ouvrirParachute();
       if (phase === 'parachute') {
         voile.position.set(pos.x, p.y + 2.6, pos.z);
         voile.rotation.y = yaw;

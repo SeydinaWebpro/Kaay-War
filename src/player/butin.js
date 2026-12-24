@@ -1,16 +1,18 @@
-// Boîtes de butin (Claude A). Quand un ennemi meurt, il laisse une boîte avec ce qu'il portait :
-// son arme, parfois des munitions et une trousse de soins. On s'approche, E ouvre la boîte,
-// puis les touches 1, 2, 3… prennent chaque objet. E referme. La boîte disparaît quand elle est vide
-// ou après un certain temps.
+// Boîtes de butin (Claude A). Quand un ennemi meurt, il laisse une boîte avec ce qu'il portait : son arme, parfois des
+// munitions et des kits. Les caisses larguées par l'avion de B s'ouvrent de la même façon (leur contenu est transféré dans
+// une boîte au même endroit). L'affichage est le menu d'objets (src/player/menu-objets.js).
+//
+// Un objet de la boîte : { type: 'arme', def, chargeur, reserve }
+//                      | { type: 'soin', pv, quantite } | { type: 'munitions', variante, quantite } | { type: 'grenade', quantite }
 import * as THREE from 'three';
 import { loadModel } from '../world/models.js';
 import { ARMES } from '../weapons/definitions.js';
 
-const RAYON_OUVERTURE = 2.2; // mètres : à quelle distance on peut ouvrir la boîte
-const RAYON_FERMETURE = 3.6; // si on s'éloigne plus que ça, la boîte se referme toute seule
+const RAYON_OUVERTURE = 2.2; // mètres : à quelle distance on peut ouvrir une boîte
+const RAYON_CAISSE = 3;      // mètres : idem pour une caisse larguée
 const DUREE_VIE = 120;       // secondes avant qu'une boîte oubliée disparaisse
-const MAX_BOITES = 12;       // les plus anciennes disparaissent d'abord
-const SOIN = 30;             // points de vie rendus par la trousse du butin
+const DUREE_CAISSE = 900;    // une caisse larguée, à moitié vidée, reste plus longtemps
+const MAX_BOITES = 14;       // les plus anciennes disparaissent d'abord
 // Plus le poids est grand, plus l'arme est fréquente chez les ennemis (même ordre que ARMES)
 const POIDS = [3, 3, 3, 2, 2, 1, 1, 2, 1, 2, 1];
 
@@ -27,16 +29,18 @@ function creerBoiteSimple() {
   return g;
 }
 
-export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } = {}) {
-  const boites = []; // { objet, x, z, contenu: [{ type, ... }], age }
-  let ouverte = null;
+// Les caisses de B (kit_medical, munitions_fusil, grenade…) vers les objets du jeu
+export function convertirObjetLargage(o) {
+  const q = Math.max(1, o.quantite ?? 1);
+  if (o.type === 'kit_medical') return { type: 'soin', quantite: q };
+  if (typeof o.type === 'string' && o.type.startsWith('munitions')) return { type: 'munitions', variante: o.type.replace('munitions_', ''), quantite: q };
+  if (o.type === 'grenade') return { type: 'grenade', quantite: q };
+  if (typeof o.type === 'string' && o.type.startsWith('gilet')) return { type: 'gilet', quantite: 1, valeur: o.valeur ?? 100 };
+  return null;
+}
 
-  // --- Panneau d'affichage ---
-  const panneau = document.createElement('div');
-  panneau.style.cssText =
-    'position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:40;display:none;min-width:260px;padding:12px 18px;' +
-    'background:rgba(0,0,0,0.72);color:#fff;font:15px sans-serif;border:2px solid #ffb21e;border-radius:8px;pointer-events:none;';
-  document.body.append(panneau);
+export function createButin(game, { son } = {}) {
+  const boites = []; // { objet, x, z, contenu, age, duree }
 
   function tirerArme() {
     const total = POIDS.reduce((a, b) => a + b, 0);
@@ -48,7 +52,7 @@ export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } =
     return ARMES[0];
   }
 
-  // Ce que portait l'ennemi : toujours une arme, et parfois munitions / soins
+  // Ce que portait l'ennemi : toujours une arme, et parfois munitions / kits
   function fabriquerContenu() {
     const def = tirerArme();
     const contenu = [{
@@ -56,48 +60,25 @@ export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } =
       chargeur: Math.max(1, Math.floor(def.tailleChargeur * (0.3 + Math.random() * 0.7))),
       reserve: Math.floor(def.reserveDepart * (0.3 + Math.random() * 0.5)),
     }];
-    if (Math.random() < 0.6) contenu.push({ type: 'munitions' });
-    if (Math.random() < 0.35) contenu.push({ type: 'soin', pv: SOIN });
+    if (Math.random() < 0.6) contenu.push({ type: 'munitions', variante: 'sac', quantite: 1 });
+    if (Math.random() < 0.35) contenu.push({ type: 'soin', quantite: 1 });
+    if (Math.random() < 0.15) contenu.push({ type: 'gilet', quantite: 1, valeur: 100 });
     return contenu;
-  }
-
-  const libelle = (o) =>
-    o.type === 'arme' ? `${o.def.nom}  (${o.chargeur} / ${o.reserve})` :
-    o.type === 'munitions' ? 'Lot de munitions (pour le sac)' : `Kit médical (+${o.pv}, pour le sac)`;
-
-  function afficher() {
-    if (!ouverte) { panneau.style.display = 'none'; return; }
-    panneau.style.display = 'block';
-    panneau.replaceChildren();
-    const t = document.createElement('div');
-    t.textContent = 'Butin';
-    t.style.cssText = 'font-weight:bold;color:#ffb21e;margin-bottom:6px;';
-    panneau.append(t);
-    ouverte.contenu.forEach((o, i) => {
-      const l = document.createElement('div');
-      l.textContent = `${i + 1} — ${libelle(o)}`;
-      panneau.append(l);
-    });
-    const aide = document.createElement('div');
-    aide.textContent = 'E : fermer';
-    aide.style.cssText = 'opacity:0.7;font-size:12px;margin-top:6px;';
-    panneau.append(aide);
   }
 
   function retirerBoite(b) {
     const i = boites.indexOf(b);
     if (i >= 0) boites.splice(i, 1);
     game.scene.remove(b.objet);
-    if (ouverte === b) { ouverte = null; afficher(); }
   }
 
-  function poser(x, z, contenu = fabriquerContenu()) {
+  function poser(x, z, contenu = fabriquerContenu(), { duree = DUREE_VIE } = {}) {
     const objet = creerBoiteSimple();
     const sol = game.world?.groundHeightAt ? game.world.groundHeightAt(x, z, 0) : 0;
     objet.position.set(x, Number.isFinite(sol) ? sol : 0, z);
     objet.rotation.y = Math.random() * Math.PI * 2;
     game.scene.add(objet);
-    const b = { objet, x, z, contenu, age: 0 };
+    const b = { objet, x, z, contenu, age: 0, duree };
     boites.push(b);
     // Le vrai modèle (caisse de ravitaillement de B) remplace la boîte s'il est présent sur ce PC
     loadModel('supply_drop_crate').then((m) => {
@@ -116,7 +97,7 @@ export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } =
     if (p) poser(p.x, p.z);
   });
 
-  function plusProche(x, z, rayon = RAYON_OUVERTURE) {
+  function boiteProche(x, z, rayon = RAYON_OUVERTURE) {
     let meilleure = null, md = rayon;
     for (const b of boites) {
       const d = Math.hypot(b.x - x, b.z - z);
@@ -125,60 +106,59 @@ export function createButin(game, { prendreArme, ajouterLot, ajouterKit, son } =
     return meilleure;
   }
 
-  function prendre(i) {
-    if (!ouverte) return false;
-    const o = ouverte.contenu[i];
-    if (!o) return false;
-    // Kits et munitions vont dans le sac ; si le sac est plein, l'objet reste dans la boîte
-    if (o.type === 'arme') prendreArme?.(o.def, o.chargeur, o.reserve);
-    else if (o.type === 'munitions') { if (ajouterLot && !ajouterLot()) return false; }
-    else if (o.type === 'soin') { if (ajouterKit && !ajouterKit()) return false; }
-    ouverte.contenu.splice(i, 1);
-    son?.jouer('ramasser');
-    if (ouverte.contenu.length === 0) retirerBoite(ouverte);
-    else afficher();
-    return true;
+  const largages = () => game.world?.largages ?? null;
+  const caisseProche = (x, z) => largages()?.caisseProche?.(x, z, RAYON_CAISSE) ?? null;
+
+  // Ce qu'on peut ouvrir ici : une boîte de butin, sinon une caisse larguée
+  function cible(x, z) {
+    const b = boiteProche(x, z);
+    if (b) return { genre: 'boite', boite: b };
+    const c = caisseProche(x, z);
+    return c ? { genre: 'caisse', caisse: c } : null;
   }
 
-  function fermer() { ouverte = null; afficher(); }
-
-  // E : ouvre la boîte la plus proche, ou referme celle qui est ouverte
-  function basculer(x, z) {
-    if (ouverte) { fermer(); return true; }
-    const b = plusProche(x, z);
-    if (!b) return false;
-    ouverte = b;
-    son?.jouer('ramasser');
-    afficher();
-    return true;
+  // Ouvre la cible et renvoie la boîte à afficher (une caisse larguée est transférée dans une boîte au même endroit)
+  function ouvrir(x, z) {
+    const c = cible(x, z);
+    if (!c) return null;
+    if (c.genre === 'boite') return c.boite;
+    const objets = (largages().ouvrir(c.caisse) ?? []).map(convertirObjetLargage).filter(Boolean);
+    return poser(c.caisse.x, c.caisse.z, objets, { duree: DUREE_CAISSE });
   }
 
-  // Touches : tant que le panneau est ouvert, 1-9 prennent les objets et E referme ; le reste du jeu n'y touche pas.
-  document.addEventListener('keydown', (e) => {
-    if (!ouverte) return;
-    const m = /^Digit(\d)$/.exec(e.code);
-    if (m) prendre(Number(m[1]) - 1);
-  });
+  // Ajoute un objet dans une boîte (les piles du même genre s'additionnent)
+  function ajouter(b, objet) {
+    if (objet.type !== 'arme' && objet.type !== 'gilet') { // un gilet n'est pas empilé : chacun a son niveau
+      const meme = b.contenu.find((o) => o.type === objet.type && (o.variante ?? '') === (objet.variante ?? ''));
+      if (meme) { meme.quantite = (meme.quantite ?? 1) + (objet.quantite ?? 1); return; }
+    }
+    b.contenu.push({ ...objet });
+  }
+
+  // Retire un objet vide ou une pile épuisée ; la boîte disparaît quand elle est vide
+  function nettoyer(b) {
+    b.contenu = b.contenu.filter((o) => o.type === 'arme' || (o.quantite ?? 1) > 0);
+    if (b.contenu.length === 0) retirerBoite(b);
+  }
 
   return {
-    poser, plusProche, prendre, basculer, fermer,
-    estOuverte: () => !!ouverte,
+    poser, ouvrir, cible, ajouter, nettoyer, retirerBoite, boiteProche,
     liste: () => boites.map((b) => ({ x: b.x, z: b.z, nb: b.contenu.length })),
-    contenuOuvert: () => (ouverte ? ouverte.contenu.slice() : null),
-    // Le clavier (1-9, E) appartient au butin quand le panneau est ouvert ou qu'une boîte est à portée de main
-    clavierPris: (x, z) => !!ouverte || !!plusProche(x, z),
-    // Texte à afficher à l'écran quand une boîte est à portée (vide sinon)
+    existe: (b) => boites.includes(b),
+    // Le clavier (E) appartient au butin quand une boîte ou une caisse est à portée de main
+    clavierPris: (x, z) => !!cible(x, z),
+    // Texte à afficher à l'écran quand on peut ouvrir quelque chose (vide sinon)
     invite(x, z) {
-      if (ouverte) return '';
-      return plusProche(x, z) ? 'E : ouvrir la boîte de butin' : '';
+      const c = cible(x, z);
+      if (!c) return '';
+      return c.genre === 'caisse' ? 'E : ouvrir la caisse larguée' : 'E : ouvrir la boîte de butin';
     },
-    update(dt, x, z) {
+    update(dt) {
       for (const b of [...boites]) {
         b.age += dt;
-        if (b.age > DUREE_VIE) retirerBoite(b);
+        if (b.age > b.duree) retirerBoite(b);
       }
-      if (ouverte && Math.hypot(ouverte.x - x, ouverte.z - z) > RAYON_FERMETURE) fermer();
     },
-    reset() { for (const b of [...boites]) retirerBoite(b); ouverte = null; afficher(); },
+    reset() { for (const b of [...boites]) retirerBoite(b); },
   };
 }

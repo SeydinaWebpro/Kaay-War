@@ -47,7 +47,8 @@ export function createWorld(game) {
         { nom: 'Base militaire', x: 0, z: 158 },
         { nom: 'Ferme et village', x: -145, z: 50 },
       ],
-      lac: { x: -130, z: 140, rayon: 32 },
+      lac: { x: 0, z: 0, rayon: 0 }, // plus de lac : une rivière traverse l'île (liste de points ci-dessous)
+      riviere: ile.riviere,        // [{ x, z, largeur }] d'ouest en est, à tracer en bleu sur la carte
     },
     // Repousse la position { x, z } hors des obstacles (modifiée sur place). radius : épaisseur du joueur. footY : hauteur des pieds.
     resolveMove: (position, radius, footY = 0) => collision.resolveMove(position, radius, footY),

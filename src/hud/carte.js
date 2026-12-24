@@ -1,16 +1,17 @@
-// Carte de la Grande Île (Claude A) : une fenêtre au milieu de l'écran, le monde du jeu reste visible autour. On l'ouvre avec la touche M.
+// Carte de la Grande Île (Claude A) : une fenêtre dans le coin en bas à droite (la moitié de l'écran), le monde du jeu reste visible autour. On l'ouvre avec la touche M.
 //   - la carte est vue de dessus, le nord (z négatif) est en haut ;
-//   - molette : zoom ; glisser : déplacer la carte ; clic : poser un repère (clic sur un repère : le retirer) ;
-//   - le jeu est mis en pause pendant que la carte est ouverte (la souris est libre, on ne peut pas viser) ; M, Échap ou « Fermer » la referment.
-// Les repères (8 au maximum) s'affichent aussi sur la mini-carte (le radar) : un losange jaune, collé au bord s'il est loin.
+//   - molette : zoom ; glisser : déplacer la carte ; clic : poser LE repère (un seul, bleu ; clic dessus : le retirer) ;
+//   - pas de boutons : toutes les icônes sont montrées ; le jeu est mis en pause pendant que la carte est ouverte ; M ou Échap la referment.
+// Le repère s'affiche aussi sur la mini-carte (le radar) : un losange bleu, collé au bord s'il est loin.
 // Ce fichier ne dessine que ce que le monde expose déjà (game.world.colliders). Les noms de zones et le lac viennent de
 // game.world.carte s'il existe (voir CONTRACT.md), sinon des valeurs par défaut qui décrivent la Grande Île actuelle.
 
-export const REPERES_MAX = 8;
+export const REPERES_MAX = 1;
 const ECHELLE_MAX = 10;        // pixels par mètre au zoom maximum
 const SEUIL_GLISSER = 4;       // pixels : en dessous, c'est un clic ; au-dessus, un déplacement
-const LARGEUR_CSS = 'min(62vw, 920px)'; // la fenêtre de la carte : le monde reste visible autour
-const HAUTEUR_CSS = 'min(70vh, 640px)';
+const LARGEUR_CSS = '50vw'; // la moitié de l'écran, en bas à droite : le monde reste visible autour
+const HAUTEUR_CSS = '62vh';
+const BLEU = '#2f8cff';      // couleur du repère
 const RAYON_REPERE = 14;       // pixels : un clic aussi près d'un repère le retire
 
 // Ce qu'on affiche par défaut (décrit dans l'en-tête de src/world/island.js)
@@ -44,7 +45,7 @@ function garder(vue, bornes) {
   vue.cz = Math.max(bornes.minZ, Math.min(bornes.maxZ, vue.cz));
 }
 
-// Ajoute un repère, ou retire celui qui est tout près du clic. Renvoie 'ajoute' ou 'retire'.
+// Pose le repère (un seul : il remplace l'ancien), ou le retire si on clique dessus. Renvoie 'ajoute' ou 'retire'.
 export function basculerRepere(reperes, vue, px, py) {
   for (let i = 0; i < reperes.length; i++) {
     const [ex, ey] = mondeVersEcran(vue, reperes[i].x, reperes[i].z);
@@ -54,19 +55,18 @@ export function basculerRepere(reperes, vue, px, py) {
     }
   }
   const [x, z] = ecranVersMonde(vue, px, py);
+  reperes.length = 0; // un seul repère : le nouveau remplace l'ancien
   reperes.push({ x, z });
-  while (reperes.length > REPERES_MAX) reperes.shift(); // le plus ancien s'efface
   return 'ajoute';
 }
 
 export function createCarte(game) {
   const reperes = []; // { x, z } dans le monde
-  const afficher = { trousses: true, caisses: true, armes: true }; // objets montrés sur la carte
-  let objets = { trousses: [], caisses: [], armes: [] };
+  const afficher = { trousses: true, caisses: true, armes: true, largages: true }; // objets montrés sur la carte
+  let objets = { trousses: [], caisses: [], armes: [], largages: [] };
   let ouverte = false;
   let canvas = null;
   let ctx = null;
-  let barre = null;
   let panneau = null; // la fenêtre de la carte
   let racine = null;
   let image = null; // requestAnimationFrame en cours
@@ -99,49 +99,14 @@ export function createCarte(game) {
       'position:fixed;inset:0;z-index:50;display:none;pointer-events:none;font-family:sans-serif;color:#fff;user-select:none;';
     panneau = document.createElement('div');
     panneau.style.cssText =
-      'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:' + LARGEUR_CSS + ';height:' + HAUTEUR_CSS + ';' +
-      'background:#0b1a26;border:2px solid rgba(255,255,255,0.65);border-radius:10px;overflow:hidden;' +
+      'position:absolute;right:0;bottom:0;width:' + LARGEUR_CSS + ';height:' + HAUTEUR_CSS + ';' +
+      'background:#0b1a26;border:2px solid rgba(255,255,255,0.65);border-right:0;border-bottom:0;border-radius:12px 0 0 0;overflow:hidden;' +
       'box-shadow:0 6px 30px rgba(0,0,0,0.7);pointer-events:auto;';
     canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;';
     ctx = canvas.getContext ? canvas.getContext('2d') : null;
 
-    barre = document.createElement('div');
-    barre.style.cssText =
-      'position:absolute;left:0;right:0;top:0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;' +
-      'background:rgba(0,0,0,0.6);font-size:15px;box-sizing:border-box;';
-    const titre = document.createElement('b');
-    titre.textContent = 'Carte de la Grande Île';
-    titre.style.cssText = 'font-size:18px;margin-right:12px;color:#ffd34d;';
-    const aide = document.createElement('span');
-    aide.textContent = 'Molette : zoom · Glisser : déplacer · Clic : repère · cases : objets · M ou Échap : fermer';
-    aide.style.cssText = 'opacity:0.85;flex:1;min-width:220px;font-size:13px;';
-    const casePour = (cle, texte) => {
-      const l = document.createElement('label');
-      l.style.cssText = 'font-size:13px;cursor:pointer;white-space:nowrap;';
-      const c = document.createElement('input');
-      c.type = 'checkbox'; c.checked = true;
-      c.addEventListener('change', () => { afficher[cle] = c.checked; dessiner(); });
-      c.addEventListener('mousedown', (e) => e.stopPropagation());
-      l.append(c, ' ' + texte);
-      return l;
-    };
-    const bouton = (texte, action) => {
-      const b = document.createElement('button');
-      b.textContent = texte;
-      b.style.cssText = 'padding:6px 12px;font-size:14px;cursor:pointer;border:0;border-radius:6px;background:#ffd34d;color:#222;font-weight:bold;';
-      b.addEventListener('click', (e) => { e.stopPropagation(); action(); });
-      b.addEventListener('mousedown', (e) => e.stopPropagation());
-      return b;
-    };
-    barre.append(
-      titre, aide,
-      casePour('trousses', 'Soins'), casePour('caisses', 'Munitions'), casePour('armes', 'Armes'),
-      bouton('Centrer sur moi', () => { vue.cx = joueur.x; vue.cz = joueur.z; dessiner(); }),
-      bouton('Effacer les repères', () => { reperes.length = 0; dessiner(); }),
-      bouton('Fermer', () => fermer())
-    );
-    panneau.append(canvas, barre);
+    panneau.append(canvas);
     racine.append(panneau);
     document.body.append(racine);
 
@@ -189,13 +154,13 @@ export function createCarte(game) {
 
   function ajuster() { // taille du panneau -> taille du dessin (net sur les écrans haute résolution)
     const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
-    const l = r && r.width > 0 ? r.width : Math.min((globalThis.innerWidth || 1280) * 0.62, 920);
-    const h = r && r.height > 0 ? r.height : Math.min((globalThis.innerHeight || 720) * 0.7, 640);
+    const l = r && r.width > 0 ? r.width : Math.min((globalThis.innerWidth || 1280) * 0.5, 4000);
+    const h = r && r.height > 0 ? r.height : (globalThis.innerHeight || 720) * 0.62;
     const dpr = globalThis.devicePixelRatio || 1;
     vue.largeur = l; vue.hauteur = h;
     canvas.width = Math.round(l * dpr); canvas.height = Math.round(h * dpr);
     // L'île entière tient dans l'écran (avec de la place pour la barre du haut)
-    echelleMin = Math.min(l / (bornes.maxX - bornes.minX + 40), (h - 70) / (bornes.maxZ - bornes.minZ + 40));
+    echelleMin = Math.min(l / (bornes.maxX - bornes.minX + 40), h / (bornes.maxZ - bornes.minZ + 40));
   }
 
   function dessiner() {
@@ -256,17 +221,17 @@ export function createCarte(game) {
     ctx.lineWidth = 1.5; ctx.strokeStyle = '#000';
     if (afficher.armes) icone(objets.armes, (x, y) => { ctx.fillStyle = '#ff9a2e'; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }, (o) => o.nom);
     if (afficher.caisses) icone(objets.caisses, (x, y) => { ctx.fillStyle = '#4f8a3c'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#ffd34d'; ctx.fillRect(x - 6, y - 1.5, 12, 3); }, () => 'Munitions');
+    // Caisses larguées : grand carré rouge avec une étoile blanche
+    if (afficher.largages) icone(objets.largages ?? [], (x, y) => { ctx.fillStyle = '#c0281e'; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.strokeRect(x - 8, y - 8, 16, 16); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); }, () => 'Caisse larguée');
     if (afficher.trousses) icone(objets.trousses, (x, y) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#d22'; ctx.fillRect(x - 1.5, y - 5, 3, 10); ctx.fillRect(x - 5, y - 1.5, 10, 3); }, () => 'Soins');
-    // Repères : une épingle jaune numérotée + la distance depuis toi
+    // Repère : une épingle bleue + la distance depuis toi
     ctx.textAlign = 'left';
-    reperes.forEach((r, i) => {
+    reperes.forEach((r) => {
       const [rx, ry] = mondeVersEcran(vue, r.x, r.z);
-      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.fillStyle = BLEU; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 7, ry - 18); ctx.lineTo(rx + 7, ry - 18); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.beginPath(); ctx.arc(rx, ry - 22, 9, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), rx, ry - 18);
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+            ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
       ctx.fillText(Math.round(Math.hypot(r.x - joueur.x, r.z - joueur.z)) + ' m', rx + 13, ry - 18);
       ctx.shadowBlur = 0;
     });
@@ -284,6 +249,10 @@ export function createCarte(game) {
     ctx.fillStyle = '#fff'; ctx.fillRect(14, vue.hauteur - 20, Math.min(barreM, vue.largeur - 100), 3);
     ctx.font = '13px sans-serif'; ctx.textAlign = 'left'; ctx.fillText('100 m', 14, vue.hauteur - 26);
     ctx.fillText('Nord ↑', vue.largeur - 64, vue.hauteur - 12);
+    ctx.font = '12px sans-serif'; ctx.globalAlpha = 0.8;
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillText('Molette : zoom · Glisser : déplacer · Clic : repère · M : fermer', 14, 20);
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
   }
 
   function boucle() { // le jeu est en pause : la carte se redessine toute seule (un seul dessin par image)
@@ -299,10 +268,10 @@ export function createCarte(game) {
     ajuster();
     const p = game.camera.position;
     joueur = { x: p.x, z: p.z, yaw: game.player?.look?.getYaw?.() ?? 0 };
-    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [] };
+    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [], largages: [] };
     vue.echelle = echelleMin;
     vue.cx = (bornes.minX + bornes.maxX) / 2;
-    vue.cz = (bornes.minZ + bornes.maxZ) / 2 - 24 / vue.echelle; // l'île est un peu descendue : la barre du haut ne la cache pas
+    vue.cz = (bornes.minZ + bornes.maxZ) / 2;
     ouverte = true;
     // Ordre important : d'abord la pause, ensuite on libère la souris (le menu de C ignore alors le changement)
     game.pause();

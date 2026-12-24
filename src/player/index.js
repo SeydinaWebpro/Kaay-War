@@ -1,4 +1,5 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
+import { createArmure } from './armure.js';
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -8,6 +9,7 @@ import { createMunitions } from './munitions.js';
 import { createSon } from '../core/son.js';
 import { createButin } from './butin.js';
 import { createSac } from './sac.js';
+import { createMenuObjets } from './menu-objets.js';
 import { createVol, creerAvionDeTest } from './vol.js';
 
 const HAUTEUR_YEUX = 1.7;
@@ -24,17 +26,16 @@ export function createPlayer(game) {
   const son = createSon(); // sons fabriqués par le navigateur (pas de fichiers)
   const weapons = createWeapons(game, {
     son,
-    // Boîte ouverte : E et les chiffres lui appartiennent ; boîte fermée à portée : seulement E (ouvrir, pas ramasser par terre)
-    clavierPris: (code) => (butin.estOuverte() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && !!butin.plusProche(game.camera.position.x, game.camera.position.z)),
-    onHit: (ennemi, estMort) => { hud.marqueurTouche(estMort); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    // Pour balancer les mains : vitesse à plat, au sol ?, en train de courir ?, en glissade ?
+    mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding() }),
+    // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
+    clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
-  const butin = createButin(game, {
-    son,
-    prendreArme: (def, chargeur, reserve) => weapons.prendreArme(def, chargeur, reserve),
-    ajouterLot: () => sac.ajouterLot(),
-    ajouterKit: () => sac.ajouterKit(),
-  });
+  let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
+  const armure = createArmure(); // gilet pare-balles
+  const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
   const sac = createSac(game, {
     son,
@@ -47,6 +48,12 @@ export function createPlayer(game) {
     listeArmes: () => weapons.listeArmes(),
     bloquerTir: (bloque) => weapons.setActif(!bloque && !player.dead && !vol.actif()),
   });
+  // Menu d'objets transparent : Tab = le sac, E près d'une boîte de butin ou d'une caisse larguée = la caisse et le sac
+  const menu = createMenuObjets(game, {
+    sac, butin, weapons, son, armure,
+    position: () => game.camera.position,
+    devant: () => { const yaw = look.getYaw(); return { x: -Math.sin(yaw), z: -Math.cos(yaw) }; },
+  });
   // Vol (bataille royale) : avion, chute libre, parachute, atterrissage
   const vol = createVol(game, {
     look, movement, son,
@@ -55,13 +62,16 @@ export function createPlayer(game) {
   });
   let avionTest = null;
   document.addEventListener('keydown', (e) => {
+    // Menu ouvert (le jeu est en pause, la souris est libre) : Tab, E ou Échap le referment
+    if (menu.estOuvert()) {
+      if (e.code === 'Tab' || e.code === 'KeyE' || e.code === 'Escape') { e.preventDefault?.(); menu.fermer(); }
+      return;
+    }
     if (document.pointerLockElement !== game.renderer.domElement || player.dead || game.paused) return;
-    if (e.code === 'Tab') { e.preventDefault?.(); sac.basculer(); }
+    if (e.code === 'Tab') { e.preventDefault?.(); menu.ouvrirSac(); }
+    else if (e.code === 'KeyE') { if (butin.clavierPris(game.camera.position.x, game.camera.position.z)) menu.ouvrirProche(); }
     else if (e.code === 'KeyH') sac.utiliserKit();
     else if (e.code === 'KeyG') sac.utiliserLot();
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyE' && document.pointerLockElement === game.renderer.domElement && !player.dead) butin.basculer(game.camera.position.x, game.camera.position.z);
   });
   const FOV_DEFAUT = game.camera.fov;
   let baseFov = game.camera.fov; // champ de vision normal (réglable)
@@ -116,7 +126,24 @@ export function createPlayer(game) {
         m.yMax = p.y;
       }
       m.x = p.x; m.y = p.y; m.z = p.z;
+      m.actif = d > 0.002 ? 0.8 : Math.max(0, (m.actif ?? 0) - dtEnnemis); // bouge = fait du bruit (encore 0,8 s après)
     }
+  }
+  let dtEnnemis = 0.016;
+  // Les ennemis proches qui font du bruit (ou très près), vus depuis notre regard : angle 0 = devant, positif = à droite
+  const PORTEE_DIRECTION = 35, TRES_PRES = 8;
+  function directionsEnnemis() {
+    const cam = game.camera.position, yaw = look.getYaw();
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const liste = [];
+    for (const e of game.enemies?.list ?? []) {
+      const m = memoireEnnemis.get(e);
+      if (!e.alive || !e.object3D || !m) continue;
+      const dx = e.object3D.position.x - cam.x, dz = e.object3D.position.z - cam.z, distance = Math.hypot(dx, dz);
+      if (distance > PORTEE_DIRECTION || (!(m.actif > 0) && distance > TRES_PRES)) continue;
+      liste.push({ angle: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), distance });
+    }
+    return liste;
   }
   // Un ennemi vient de nous tirer dessus : le coup part de l'ennemi vivant le plus proche
   function sonTirEnnemi() {
@@ -139,12 +166,18 @@ export function createPlayer(game) {
     look,
     movement,
     weapons,
+    armure, // gilet : armure.niveau() (0 à 100), armure.equiper(valeur)
     get dead() {
       return this.health <= 0;
     },
     getPosition: () => game.camera.position.clone(),
     // Pour la carte (touche M) : emplacements des objets ramassables.
-    objetsPourCarte: () => ({ trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups() }),
+    objetsPourCarte: () => ({
+      trousses: soins.liste(), caisses: munitions.liste(), armes: weapons.listePickups(),
+      // Caisses larguées par l'avion de B (posées au sol) ; grisées quand elles sont vides
+      largages: (game.world?.largages?.positions?.() ?? []).filter((c) => c.posee).map((c) => ({ x: c.x, z: c.z, actif: !c.ouverte || butin.liste().some((b) => Math.hypot(b.x - c.x, b.z - c.z) < 1 && b.nb > 0) })),
+    }),
+    menuObjets: menu, // menu d'objets : menuObjets.ouvrirSac(), ouvrirProche(), fermer(), estOuvert()
     // --- Bataille royale : vol (voir src/player/vol.js) ---
     entrerAvion: (position) => vol.entrerAvion(position),
     sauter: (x, y, z) => vol.sauter(x, y, z),
@@ -158,6 +191,7 @@ export function createPlayer(game) {
       vol.entrerAvion(avionTest.position);
       return avionTest;
     },
+    son, // sons du jeu (son.jouer('nom'), son.setVolume...) : utile aux menus
     sac, // sac à dos : sac.etat() = { kits, lots }
     butin, // boîtes de butin des ennemis morts : butin.liste(), butin.poser(x, z)
 
@@ -195,9 +229,10 @@ export function createPlayer(game) {
 
     takeDamage(amount) {
       if (this.dead) return; // un joueur mort ne prend plus de dégâts
-      this.health = Math.max(0, this.health - amount);
+      const surLaVie = armure.absorber(amount); // le gilet prend une partie du coup
+      this.health = Math.max(0, this.health - surLaVie);
       sac.annulerSoin(); // être touché interrompt le soin (le kit n'est pas perdu)
-      game.events.emit('player:damaged', { amount, health: this.health });
+      game.events.emit('player:damaged', { amount, health: this.health, armure: armure.niveau() });
       son.jouer(this.health === 0 ? 'mort' : 'degats');
       sonTirEnnemi();
       if (this.health === 0) {
@@ -217,11 +252,13 @@ export function createPlayer(game) {
       const points = game.world.spawnPoints;
       const p = point ?? points[Math.floor(Math.random() * points.length)] ?? spawn;
       this.health = VIE_MAX;
+      armure.reset();
       movement.reset(p.x, p.y, p.z);
       weapons.reset();
       weapons.setActif(true);
       soins.reset();
       munitions.reset();
+      menu.fermer();
       butin.reset();
       sac.reset();
       vol.annuler();
@@ -277,12 +314,15 @@ export function createPlayer(game) {
       // Oreille du joueur + bruits des ennemis (pas, atterrissages), venant de leur direction
       const cam = game.camera.position, yaw = look.getYaw();
       son.ecouteur(cam.x, cam.y, cam.z, -Math.sin(yaw), -Math.cos(yaw));
+      dtEnnemis = dt;
+      { const c = game.camera.position; const v = dernierX === null || dt <= 0 ? 0 : Math.hypot(c.x - dernierX, c.z - dernierZ) / dt; vitesseJoueur = v > 25 ? 0 : v; dernierX = c.x; dernierZ = c.z; }
       sonsDesEnnemis();
       weapons.update(dt);
       // Visée : la souris et la marche ralentissent avec le zoom
       const etatArme = weapons.getState();
       look.setFacteur(baseFov ? game.camera.fov / baseFov : 1);
       movement.setVisee(etatArme.visee > 0.5);
+      movement.setMainsVides(etatArme.rangee);
       // Trousses de soins : on les ramasse en marchant dessus, si on a perdu de la vie
       const pos = game.camera.position;
       // Les trousses du sol vont dans le sac (si la place le permet)
@@ -290,11 +330,10 @@ export function createPlayer(game) {
       // Caisses de munitions : on les ramasse en marchant dessus, si une arme n'a pas sa réserve pleine
       if (munitions.update(dt, pos.x, pos.z, !this.dead && sac.peutAjouterLot())) sac.ajouterLot();
       sac.update(dt);
-      if (this.dead) sac.fermer();
-      butin.update(dt, pos.x, pos.z);
-      if (this.dead) butin.fermer();
+      butin.update(dt);
+      if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
-      hud.update({ vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
+      hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
 

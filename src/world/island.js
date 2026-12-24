@@ -6,7 +6,7 @@
 // Les modèles 3D sont ceux du catalogue ; s'ils manquent, les formes simples (boîtes) restent.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createCity } from './city.js';
+import { createCity, PASSANTS as PASSANTS_VILLE, EN_RESERVE } from './city.js';
 import { loadModel, MODELS } from './models.js';
 
 export const ILE_DEMI_TAILLE = 190; // l'île va de -190 à +190 (m)
@@ -135,7 +135,33 @@ export function createIsland(game, colliders, collision) {
   scene.add(slab);
   // herbe : l'image de pelouse se répète tous les 3 m ; par-dessus, de grandes taches de teinte cassent la répétition
   const herbeMat = new THREE.MeshStandardMaterial({ color: 0x5d8a3a, roughness: 1 });
-  plateau(0, 0, L * 2 - 24, L * 2 - 24, -0.12, herbeMat); // la plage fait 12 m de large sur les 4 côtés
+  // La pelouse n'a plus un bord droit : sa limite avec la plage ondule (herbe qui déborde ici, sable qui avance là)
+  {
+    const H = L - 12, PAR = 400, P = H * 8, pts = [];
+    for (let i = 0; i < PAR; i++) {
+      const s = (i / PAR) * P, c = s / P * Math.PI * 2;
+      let x, z;
+      const q = (i / PAR) * 4, f = q - Math.floor(q) , u = (f * 2 - 1) * H;
+      if (q < 1) { x = u; z = -H; } else if (q < 2) { x = H; z = u; } else if (q < 3) { x = -u; z = H; } else { x = -H; z = -u; }
+      const n = 2.6 * Math.sin(c * 24 + 1) + 1.9 * Math.sin(c * 53 + 4) + 1.2 * Math.sin(c * 111 + 2) + 0.7 * Math.sin(c * 210);
+      const d = Math.max(-4.5, Math.min(7, 1.5 + n));
+      const m = Math.max(Math.abs(x), Math.abs(z));
+      pts.push([x + (x / m) * d, z + (z / m) * d]);
+    }
+    const pos = new Float32Array((PAR + 1) * 3), uv = new Float32Array((PAR + 1) * 2), idx = [];
+    const W = L * 2 - 24;
+    pts.forEach(([x, z], i) => { pos.set([x, -0.12, z], (i + 1) * 3); uv.set([x / W + 0.5, z / W + 0.5], (i + 1) * 2); });
+    pos.set([0, -0.12, 0], 0); uv.set([0.5, 0.5], 0);
+    for (let i = 0; i < PAR; i++) idx.push(0, 1 + ((i + 1) % PAR), 1 + i);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx); if (g.computeVertexNormals) g.computeVertexNormals();
+    herbeMat.side = THREE.DoubleSide;
+    const herbeMesh = new THREE.Mesh(g, herbeMat);
+    herbeMesh.receiveShadow = true;
+    scene.add(herbeMesh);
+  }
   appliquerSol(herbeMat, 'sol_herbe2.jpg', L * 2 - 24, L * 2 - 24, 4); // vraie pelouse (photo) répétée tous les 4 m
   chargerImage('sol_taches.png').then((t) => {
     plateau(0, 0, L * 2 - 24, L * 2 - 24, -0.118, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 1);
@@ -162,14 +188,24 @@ export function createIsland(game, colliders, collision) {
   }
 
   // ---------- routes ----------
-  const road = (cx, cz, w, d) => { // bande d'asphalte
+  let masquerTirets = () => {}; // les tirets blancs disparaissent quand l'image de route (avec ses lignes) est chargée
+  const road = (cx, cz, w, d) => { // bande de route
     const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x33363b, roughness: 0.95 });
-    appliquerSol(asphaltMat, 'sol_asphalte_fissures.jpg', w, d, 6); // asphalte avec fissures et rapiéçages
+    appliquerSol(asphaltMat, 'sol_asphalte_fissures.jpg', w, d, 6); // en attendant l'image de route : asphalte fissuré
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), asphaltMat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(cx, -0.02, cz);
     m.receiveShadow = true;
     scene.add(m);
+    // la vraie route (photo) : bandes de rive, double ligne jaune ; un motif fait environ 0,69 x la largeur de la route
+    const surX = w > d, largeur = surX ? d : w, longueur = surX ? w : d;
+    chargerImage(surX ? 'route_x.jpg' : 'route_z.jpg').then((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      const n = longueur / (largeur * 0.687);
+      if (surX) t.repeat.set(n, 1); else t.repeat.set(1, n);
+      asphaltMat.map = t; asphaltMat.color.set(0xffffff); asphaltMat.needsUpdate = true;
+      masquerTirets();
+    }).catch(() => {});
   };
   const dashes = []; // [x, z, tourné]
   const lane = (x0, z0, x1, z1, width) => {
@@ -191,6 +227,7 @@ export function createIsland(game, colliders, collision) {
     });
     dashMesh.frustumCulled = false;
     scene.add(dashMesh);
+    masquerTirets = () => { dashMesh.visible = false; };
   }
   // ---------- bordures, trottoirs (quelques centimètres de haut) et voie ferrée ----------
   const TROTTOIR = 1.8; // largeur du trottoir en mètres ; il dépasse de 10 cm au-dessus de l'asphalte
@@ -252,7 +289,29 @@ export function createIsland(game, colliders, collision) {
     chargerImage('container_' + nom + '_bout.jpg').then((t) => { portes.map = t; portes.color.set(0xffffff); portes.needsUpdate = true; }).catch(() => {});
     return [flanc, flanc, toit, toit, portes, portes];
   });
-  const container = (cx, cz, along, stacks) => { // un conteneur 2,4 x 6 m (along 'z' ou 'x'), empilé sur 1 à 2 niveaux
+  // ----- aides pour monter : sols plats (on peut marcher dessus) et escaliers -----
+  const plancher = (x0, z0, x1, z1, y) => { collision.addFloor(x0, z0, x1, z0, x1, z1, y); collision.addFloor(x0, z0, x1, z1, x0, z1, y); };
+  // escalier : n marches de profondeur p, hauteur h chacune ; il part de (x, z) et monte dans la direction (dx, dz) (-1, 0 ou 1) ; largeur l
+  const escalier = (x, z, dx, dz, n, h, p, l, couleur = 0x7d7d78, visible = true) => {
+    for (let k = 0; k < n; k++) {
+      const cx = x + dx * (k + 0.5) * p, cz = z + dz * (k + 0.5) * p;
+      const w = dx ? p : l, d = dz ? p : l, top = (k + 1) * h;
+      if (visible) { const m = shaded(new THREE.Mesh(new THREE.BoxGeometry(w, top, d), mat(couleur))); m.position.set(cx, top / 2, cz); scene.add(m); }
+      solid(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, top);
+      plancher(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, top);
+    }
+  };
+  // affiches (portraits) collées sur les côtés des conteneurs et des hangars
+  const affiches = [];
+  const AFFICHES = ['affiche_1.jpg', 'affiche_2.jpg', 'affiche_3.jpg', 'affiche_4.jpg', 'affiche_5.jpg', 'affiche_6.jpg'];
+  const afficheMats = AFFICHES.map(() => null);
+  let afficheNum = 0;
+  const poserAffiche = (x, y, z, rotY, hauteur = 2.0) => { // x,y,z : centre ; rotY : orientation de la face
+    const k = afficheNum++ % AFFICHES.length;
+    affiches.push([k, x, y, z, rotY, hauteur]);
+  };
+  const conteneursMontables = []; // [cx, cz, hauteur du toit]
+  const container = (cx, cz, along, stacks, { affiche = false } = {}) => { // un conteneur 2,4 x 6 m (along 'z' ou 'x'), empilé sur 1 à 2 niveaux
     const w = along === 'z' ? 2.4 : 6, d = along === 'z' ? 6 : 2.4;
     const materiaux = VARIANTES[Math.floor(rand() * VARIANTES.length)];
     for (let k = 0; k < stacks; k++) {
@@ -262,14 +321,72 @@ export function createIsland(game, colliders, collision) {
       scene.add(mesh);
     }
     solid(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, stacks * 2.6);
+    plancher(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, stacks * 2.6); // on peut marcher sur le toit
+    if (affiche) { const sg = rand() < 0.5 ? -1 : 1; poserAffiche(cx + sg * (w / 2 + 0.03), 1.45, cz + (rand() - 0.5) * 2, sg > 0 ? Math.PI / 2 : -Math.PI / 2); }
+    return [cx, cz, stacks * 2.6];
   };
+  // le port : 2 groupes de blocs de 3 x 3 conteneurs, 2 m d'espace entre eux ; certains sont à 2 niveaux
+  const BLOCS_Z = [-86, -54, 8, 40];
+  let nBloc = 0;
   for (const bx of [140, 162]) {
-    for (const bz of [-62, -36, 14, 40]) {
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) container(bx + i * 2.9, bz + j * 6.3, 'z', rand() < 0.45 ? 2 : 1);
+    for (const bz of BLOCS_Z) {
+      nBloc++;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const x = bx + i * 4.4, z = bz + j * 8 + 3;
+        const double = rand() < 0.3 && !(j === 2);          // la rangée du bout reste à 1 niveau (on y monte)
+        const info = container(x, z, 'z', double ? 2 : 1, { affiche: rand() < 0.35 });
+        // rampe à l'extrémité de la rangée du bout : un conteneur penché + marches, pour monter sur le toit (colonnes de gauche et de droite)
+        if (j === 2 && i !== 1) {
+          const zb = z + 3, h = 2.6, run = 5.8, ang = Math.atan2(h, run);
+          const long = Math.hypot(run, h);
+          const penche = shaded(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, long), VARIANTES[(nBloc + i) % VARIANTES.length][0]));
+          penche.rotation.x = ang;                         // la plaque monte vers le toit du conteneur
+          penche.position.set(x, h / 2 - 0.1, zb + run / 2);
+          scene.add(penche);
+          // marches invisibles sous la rampe : elles portent le joueur (le sol doit être plat pour la collision)
+          escalier(x, zb + run, 0, -1, 6, h / 6, run / 6, 2.2, 0x55585c, false);
+        }
+        conteneursMontables.push(info);
+      }
     }
   }
   box(L - 7, 0, 14, 0.3, 150, 0x8c8c86, { y0: -0.1, collide: false }); // quai (14 m, sur la plage)
-  model('warehouse', 100, -45, 90); model('warehouse', 100, 45, 90);
+  // hangars : bardage gris, base en briques, toit nervuré, grande porte (d'après la photo)
+  const murFace = (largeur, hauteur) => { const m = new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.8, metalness: 0.2 }); appliquerSol(m, 'hangar_mur.jpg', largeur, hauteur, 4); return m; };
+  const hangar = (cx, cz, W, D, rotY) => { // W : largeur (x), D : longueur (z), la porte est sur la face +z avant rotation
+    const g = new THREE.Group();
+    const WH = 6, H = 3.2;
+    const murs = new THREE.Mesh(new THREE.BoxGeometry(W, WH, D), [murFace(D, WH), murFace(D, WH), murFace(W, D), murFace(W, D), murFace(W, WH), murFace(W, WH)]);
+    murs.position.y = WH / 2; shaded(murs); g.add(murs);
+    const brique = new THREE.MeshStandardMaterial({ color: 0xa8664a, roughness: 0.95 }); appliquerSol(brique, 'sol_paves.jpg', 6, 1.5, 1.6);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.12, 1.5, D + 0.12), brique); base.position.y = 0.75; shaded(base); g.add(base);
+    const toitMat = new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.7, metalness: 0.3 });
+    chargerImage('hangar_toit.jpg').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, (D + 1) / 4.2); toitMat.map = t; toitMat.color.set(0xffffff); toitMat.needsUpdate = true; }).catch(() => {});
+    const toit = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3), [toitMat, murFace(W, H), murFace(W, H)]);
+    toit.rotation.x = -Math.PI / 2;                       // prisme triangulaire, faîte le long de z
+    toit.scale.set((W + 1.2) / Math.sqrt(3), D + 1.2, H / 1.5);
+    toit.position.y = WH + H / 3; shaded(toit); g.add(toit);
+    const porteMat = new THREE.MeshStandardMaterial({ color: 0x7a8590, roughness: 0.6, metalness: 0.4 });
+    chargerImage('hangar_porte.jpg').then((t) => { porteMat.map = t; porteMat.color.set(0xffffff); porteMat.needsUpdate = true; }).catch(() => {});
+    const porte = new THREE.Mesh(new THREE.PlaneGeometry(5, 4.6), porteMat);
+    porte.position.set(W / 4, 2.3, D / 2 + 0.1); g.add(porte);
+    g.position.set(cx, 0, cz); g.rotation.y = rotY;
+    scene.add(g);
+    const demiX = (rotY % Math.PI === 0 ? W : D) / 2, demiZ = (rotY % Math.PI === 0 ? D : W) / 2;
+    solid(cx - demiX, cz - demiZ, cx + demiX, cz + demiZ, WH + H);
+  };
+  hangar(98, -50, 20, 28, 0); hangar(98, 50, 20, 28, Math.PI);
+  for (const px of [91, 94.5]) poserAffiche(px, 2.6, -50 + 14 + 0.12, 0, 2.6);             // portraits sur la façade du hangar nord
+  for (const px of [101.5, 105]) poserAffiche(px, 2.6, 50 - 14 - 0.12, Math.PI, 2.6);      // et du hangar sud
+  Promise.all(AFFICHES.map((n) => chargerImage(n))).then((textures) => {
+    textures.forEach((t, k) => { afficheMats[k] = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); });
+    for (const [k, x, y, z, rotY, hauteur] of affiches) {
+      const img = textures[k].image, ratio = img && img.width ? img.width / img.height : 0.75;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(hauteur * ratio, hauteur), afficheMats[k]);
+      p.position.set(x, y, z); p.rotation.y = rotY; p.receiveShadow = true;
+      scene.add(p);
+    }
+  }).catch(() => {});
   model('railway_tank', 108, -22, 0); model('railway_tank', 108, 22, 0);
   model('peterbilt_truck', 132, -30, 0); model('citroen_t45_truck', 132, 36, 180);
   model('ship_support_mbk161', L + 14, -40, 90, { collide: false }); // navire amarré au quai, dans l'eau
@@ -314,45 +431,147 @@ export function createIsland(game, colliders, collision) {
   for (const bx of [-9, 9]) model('concrete_barrier', bx, 131, 0);        // barrières de part et d'autre du portail
   model('concrete_barrier', 99, -3, 90); model('concrete_barrier', 99, 3, 90);
   model('plymouth_volaire', -121, -60, 0); model('dodge_challenger', -127, -30, 5);
-  model('cyberpunk_togg', 121, 92, 180); model('scifi_buggy', -97, -100, 40);
-  model('inflatable_dinghy', -99, 132, 100);
-  // lac au sud-ouest
-  const LAKE = [-130, 140, 56, 36];
-  const riveMat = new THREE.MeshStandardMaterial({ color: 0xd9c892, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  appliquerSol(riveMat, 'sol_sable.jpg', LAKE[2] + 8, LAKE[3] + 8, 3);
-  plateau(LAKE[0], LAKE[1], LAKE[2] + 8, LAKE[3] + 8, -0.1, riveMat, 3);
-  flat(LAKE[0], LAKE[1], LAKE[2], LAKE[3], -0.07, 0x2d6fa3, { roughness: 0.1, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  solid(LAKE[0] - LAKE[2] / 2, LAKE[1] - LAKE[3] / 2, LAKE[0] + LAKE[2] / 2, LAKE[1] + LAKE[3] / 2, 4);
+  model('cyberpunk_togg', 121, 92, 180); model('scifi_buggy', -97, -82, 40);
+  // rivière : elle traverse toute l'île d'ouest en est, juste au nord de la ville (on peut la traverser à pied : eau peu profonde)
+  const LAKE = [-130, 140, 0, 0]; // (l'ancien lac carré a été supprimé)
+  const riviereCentre = (x) => -98 + 9 * Math.sin(x / 38) + 4 * Math.sin(x / 15 + 1);
+  const riviereLarge = (x) => 11 + 3 * Math.sin(x / 23 + 2);
+  const RIVIERE = [];
+  for (let x = -L - 10; x <= L + 10; x += 4) RIVIERE.push([x, riviereCentre(x), riviereLarge(x)]);
+  const surRiviere = (x, z, marge = 0) => Math.abs(x) < L + 10 && Math.abs(z - riviereCentre(x)) < riviereLarge(x) / 2 + marge;
+  let riviereTex = null;
+  {
+    const ruban = (largeurPlus, y, longueurUV) => {
+      const n = RIVIERE.length, pos = new Float32Array(n * 6), uv = new Float32Array(n * 4), idx = [];
+      let dist = 0;
+      RIVIERE.forEach(([x, z, w], i) => {
+        const [x2, z2] = RIVIERE[Math.min(n - 1, i + 1)], [x1, z1] = RIVIERE[Math.max(0, i - 1)];
+        let tx = x2 - x1, tz = z2 - z1; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        const h = (w + largeurPlus) / 2;
+        pos.set([x - tz * h, y, z + tx * h, x + tz * h, y, z - tx * h], i * 6);
+        if (i) dist += Math.hypot(x - RIVIERE[i - 1][0], z - RIVIERE[i - 1][1]);
+        uv.set([dist / longueurUV, 0, dist / longueurUV, 1], i * 4);
+        if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      return g;
+    };
+    // berges de sable (bord irrégulier grâce à la largeur qui varie)
+    const bergeMat = new THREE.MeshStandardMaterial({ color: 0xcdbd8a, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    appliquerSol(bergeMat, 'sol_sable.jpg', 3, 18, 3);
+    const berge = new THREE.Mesh(ruban(7, -0.1, 3), bergeMat); berge.renderOrder = 3; berge.receiveShadow = true; scene.add(berge);
+    // eau trouble avec des feuilles ; l'image défile : le courant va d'ouest en est
+    const eauMat = new THREE.MeshStandardMaterial({ color: 0x7d8f62, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.93, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    try {
+      if (typeof document !== 'undefined') {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#5f7650'; g.fillRect(0, 0, 256, 256);
+        const wrap = (f) => { for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) f(dx, dy); };
+        for (let i = 0; i < 70; i++) { // nappes plus claires ou plus sombres (eau boueuse)
+          const x = rand() * 256, y = rand() * 256, r = 16 + rand() * 40;
+          wrap((dx, dy) => { g.fillStyle = rand() < 0.5 ? 'rgba(120,130,80,0.18)' : 'rgba(40,60,45,0.2)'; g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); });
+        }
+        for (let i = 0; i < 40; i++) { // traînées du courant
+          const x = rand() * 256, y = rand() * 256, l = 20 + rand() * 50;
+          wrap((dx, dy) => { g.fillStyle = 'rgba(200,215,190,0.16)'; g.fillRect(x + dx, y + dy, l, 1.2); });
+        }
+        const FEUILLES = ['#6b4a22', '#8a6a2a', '#4f6a2a', '#a07a30', '#3f5a2a', '#9a5a22'];
+        for (let i = 0; i < 46; i++) { // feuilles flottantes
+          const x = rand() * 256, y = rand() * 256, a = rand() * 3;
+          wrap((dx, dy) => { g.fillStyle = FEUILLES[i % FEUILLES.length]; g.beginPath(); g.ellipse(x + dx, y + dy, 3 + rand() * 3, 1.6 + rand() * 1.6, a, 0, 7); g.fill(); });
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+        eauMat.map = tex; eauMat.color.set(0xffffff); riviereTex = tex;
+      }
+    } catch (e) { console.warn('[eau]', e && e.message); }
+    const eau = new THREE.Mesh(ruban(0, -0.04, 14), eauMat); eau.renderOrder = 4; scene.add(eau);
+    // ponts : là où la route croise la rivière, parapets en béton (la chaussée passe par-dessus l'eau)
+    for (const [px, largeurRoute, alongZ] of [[0, 14, true], [-RING, 8, true], [RING, 8, true]]) {
+      const cz = riviereCentre(px), demi = riviereLarge(px) / 2 + 3;
+      for (const cote of [-1, 1]) {
+        box(px + cote * (largeurRoute / 2 + 0.15), cz, 0.3, 0.9, demi * 2, 0x9a9a94, { collide: false });
+      }
+    }
+    // bateaux : un petit canot sur la rivière et un grand navire au large (non accessibles)
+    model('inflatable_dinghy', -40, riviereCentre(-40) + 1, 80, { collide: false });
+    model('inflatable_dinghy', 70, riviereCentre(70) - 1, 100, { collide: false });
+    model('ship_support_mbk161', -L - 55, -70, 0, { collide: false, distance: 0 });
+    model('ship_support_mbk161', 40, L + 70, 90, { collide: false, distance: 0 });
+  }
 
   // ---------- coins : rochers (NE) et dépôt de pétrole (SE) ----------
+  // vraies roches (photos découpées) : 2 plans croisés par roche, hauteur réelle 2.5 à 6 m, collision dans le coin NE
   const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+  const ROCHES = ['roche_photo.png', 'roche_dalle.png', 'roche_styl0.png', 'roche_styl1.png'];
+  const rochesPlacees = [];
   for (let i = 0; i < 16; i++) {
     const x = 105 + rand() * 70, z = -175 + rand() * 60;
-    const rx = 2 + rand() * 3, ry = 1.5 + rand() * 3, rz = 2 + rand() * 3;
-    if (blocked(x, z, Math.max(rx, rz))) continue;
-    const rock = shaded(new THREE.Mesh(rockGeo, mat(0x80807a + Math.floor(rand() * 0x151515))));
-    rock.scale.set(rx, ry, rz);
-    rock.position.set(x, ry * 0.55, z);
-    rock.rotation.y = rand() * 3;
-    scene.add(rock);
-    solid(x - rx * 0.8, z - rz * 0.8, x + rx * 0.8, z + rz * 0.8, ry * 1.4);
+    const type = i % ROCHES.length;
+    const haut = 2.5 + rand() * 3.5;
+    const rayon = haut * 0.6;
+    if (blocked(x, z, rayon) || surRiviere(x, z, rayon + 2)) continue;
+    rochesPlacees.push({ x, z, type, haut, yaw: rand() * Math.PI, teinte: 0.85 + rand() * 0.15 });
+    solid(x - rayon * 0.8, z - rayon * 0.8, x + rayon * 0.8, z + rayon * 0.8, haut * 0.8);
   }
-  const tankGeo = new THREE.CylinderGeometry(6, 6, 8, 16);
+  Promise.all(ROCHES.map((n) => chargerImage(n))).then((textures) => {
+    for (let t = 0; t < ROCHES.length; t++) {
+      const liste = rochesPlacees.filter((r) => r.type === t);
+      if (!liste.length) continue;
+      const img = textures[t].image;
+      const ratio = (img && img.width && img.height) ? img.width / img.height : 1;
+      const plan = new THREE.PlaneGeometry(ratio, 1); plan.translate(0, 0.5, 0);
+      const croix = plan.clone(); croix.rotateY(Math.PI / 2);
+      const maillage = new THREE.InstancedMesh(mergeGeometries([plan, croix]), new THREE.MeshLambertMaterial({ map: textures[t], alphaTest: 0.5, side: THREE.DoubleSide }), liste.length);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), ech = new THREE.Vector3(), axe = new THREE.Vector3(0, 1, 0);
+      liste.forEach((r, k) => {
+        q.setFromAxisAngle(axe, r.yaw); pos.set(r.x, 0, r.z); ech.set(r.haut, r.haut, r.haut);
+        m4.compose(pos, q, ech); maillage.setMatrixAt(k, m4);
+        if (maillage.setColorAt) maillage.setColorAt(k, new THREE.Color(r.teinte, r.teinte, r.teinte));
+      });
+      maillage.instanceMatrix.needsUpdate = true;
+      scene.add(maillage);
+    }
+  }).catch(() => {
+    // images absentes : on garde les anciens blocs gris
+    for (const r of rochesPlacees) {
+      const rock = shaded(new THREE.Mesh(rockGeo, mat(0x80807a)));
+      rock.scale.set(r.haut * 0.6, r.haut * 0.5, r.haut * 0.6); rock.position.set(r.x, r.haut * 0.3, r.z);
+      scene.add(rock);
+    }
+  });
+  // citernes de pétrole : grands cylindres blancs avec la photo d'une vraie citerne (tuyaux, échelle) répétée 3 fois autour
+  const citerneMat = new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.6, metalness: 0.2 });
+  chargerImage('citerne.jpg').then((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1);
+    citerneMat.map = t; citerneMat.color.set(0xffffff); citerneMat.needsUpdate = true;
+  }).catch(() => {});
+  const toitCiterne = mat(0x9ea3a6, { metalness: 0.4 });
+  const tankGeo = new THREE.CylinderGeometry(6.5, 6.5, 9.5, 32);
+  const rebordGeo = new THREE.CylinderGeometry(6.7, 6.7, 0.5, 32);
   for (const [tx, tz] of [[140, 150], [158, 150], [140, 168], [158, 168]]) {
-    const tank = shaded(new THREE.Mesh(tankGeo, mat(0xc9ccc9, { metalness: 0.3 })));
-    tank.position.set(tx, 4, tz);
+    const tank = shaded(new THREE.Mesh(tankGeo, [citerneMat, toitCiterne, toitCiterne]));
+    tank.position.set(tx, 4.75, tz);
     scene.add(tank);
-    solid(tx - 5.6, tz - 5.6, tx + 5.6, tz + 5.6, 8);
+    const reborde = shaded(new THREE.Mesh(rebordGeo, toitCiterne));
+    reborde.position.set(tx, 9.7, tz);
+    scene.add(reborde);
+    solid(tx - 6.2, tz - 6.2, tx + 6.2, tz + 6.2, 9.5);
   }
   box(149, 159, 30, 0.6, 0.6, 0x7a4a2a, { y0: 1.2, collide: false });
 
-  // ---------- passants et décor vivant ----------
-  const PASSANTS = [
-    ['futuristic_soldier', -20, 146, 180], ['red_moon_sniper', 22, 146, 180], ['scifi_warrior_armor', 0, 138, 0], ['futuristic_soldier', -30, 176, 90],
-    ['hazmat_suit', 150, 140, 90], ['biker', 125, 20, 270], ['fashionable_girl', -135, 60, 90], ['teenager_hoodie', -118, 62, 0],
-    ['male_base_mesh', -100, 45, 270], ['biker', 0, -118, 0],
-  ];
-  for (const [id, x, z, deg] of PASSANTS) if (MODELS[id] && !blocked(x, z, 0.8)) model(id, x, z, deg, { distance: 120 });
+  // ---------- dépôt : personnages et véhicules inutiles pour l'instant ----------
+  // Ils ne sont plus sur la carte. ?depot=1 dans l'adresse les montre alignés sur une plateforme à l'est, hors de l'île (inaccessible).
+  const DEPOT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('depot') === '1';
+  if (DEPOT) {
+    const ids = [...new Set([...EN_RESERVE, ...PASSANTS_VILLE.map((p) => p[0]), 'futuristic_soldier', 'red_moon_sniper', 'scifi_warrior_armor', 'hazmat_suit', 'biker', 'fashionable_girl', 'teenager_hoodie', 'male_base_mesh'])].filter((id) => MODELS[id]);
+    flat(L + 70, 0, 50, ids.length * 5 + 10, -0.1, 0x6f6a5a);
+    ids.forEach((id, i) => model(id, L + 70, -ids.length * 2.5 + i * 5, 270, { collide: false, distance: 0 }));
+  }
 
   // camp de chasseurs au nord-ouest, dans une clairière (posé avant les arbres)
   for (const [tx, tz] of [[-95, -112], [-88, -118], [-102, -118]]) box(tx, tz, 3.6, 2.2, 3, 0x5a6b45);
@@ -420,7 +639,7 @@ export function createIsland(game, colliders, collision) {
       n++;
     }
   };
-  for (const [x, z, n] of [[135, -82, 5], [135, 72, 4], [172, -80, 4], [-52, 140, 4], [52, 140, 4], [148, 148, 6], [-88, -104, 3], [-138, 72, 4], [100, -62, 3]]) tonneaux(x, z, n);
+  for (const [x, z, n] of [[135, -82, 5], [135, 72, 4], [172, -80, 4], [-52, 140, 4], [52, 140, 4], [148, 148, 6], [-88, -86, 3], [-138, 72, 4], [100, -62, 3]]) tonneaux(x, z, n);
 
   // ---------- forêt (InstancedMesh : 2 objets pour des centaines d'arbres) ----------
   const reserve = []; // endroits à laisser libres (apparitions du joueur et des bots)
@@ -447,7 +666,7 @@ export function createIsland(game, colliders, collision) {
       const x = x0 + rand() * (x1 - x0), z = z0 + rand() * (z1 - z0);
       if (onRoad(x, z, 4) || blocked(x, z, 2.2) || reserve.some(([rx, rz]) => Math.hypot(rx - x, rz - z) < 4)) continue;
       if (x > 100 && x < 178 && z > -176 && z < -110) continue; // rochers
-      if (Math.hypot(x + 130, z - 140) < 48) continue;          // lac
+      if (surRiviere(x, z, 5)) continue;                         // rivière
       const key = cellKey(x, z);
       if (spots.has(key)) continue;
       spots.set(key, true);
@@ -457,7 +676,7 @@ export function createIsland(game, colliders, collision) {
     }
   }
   // Les troncs sont des obstacles tout de suite. Visuellement : arbres en images (deux plans croisés) si les images sont là, sinon formes simples.
-  for (const [x, z, s] of trunks) solid(x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s, 8);
+  for (const [x, z, s] of trunks) solid(x - 0.3 * s, z - 0.3 * s, x + 0.3 * s, z + 0.3 * s, 8);
   function arbresFormesSimples() {
     const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.42, 3, 6), mat(0x6b4a2e), trunks.length);
     const crownMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 6.5, 7), mat(0xffffff), crowns.length);
@@ -480,12 +699,15 @@ export function createIsland(game, colliders, collision) {
     trunkMesh.frustumCulled = crownMesh.frustumCulled = false;
     scene.add(trunkMesh, crownMesh);
   }
+  // Arbres en images : la couronne (feuillage) est une image en deux plans croisés, SANS tronc ; le tronc est un seul cylindre épais.
+  // (avant, le tronc de l'image se voyait en double avec celui des plans croisés)
   function arbresEnImages(images) {
     const o = new THREE.Object3D();
+    const troncs = []; // [x, z, hauteurTronc, rayon]
     images.forEach((texture, variante) => {
       const ratio = texture.image.width / texture.image.height;
       const plan = new THREE.PlaneGeometry(ratio, 1);
-      plan.translate(0, 0.5, 0); // le pied de l'arbre est en bas de l'image
+      plan.translate(0, 0.5, 0); // le bas de la couronne est en bas de l'image
       const croix = new THREE.PlaneGeometry(ratio, 1);
       croix.translate(0, 0.5, 0);
       croix.rotateY(Math.PI / 2);
@@ -493,21 +715,31 @@ export function createIsland(game, colliders, collision) {
       const maillage = new THREE.InstancedMesh(mergeGeometries([plan, croix]), new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide }), liste.length);
       const teinte = new THREE.Color();
       liste.forEach(([x, z, s], i) => {
-        o.position.set(x, 0, z);
+        const haut = s * (4.5 + rand() * 4.5);       // arbres plus petits : 4 à 9 m en tout
+        const couronne = haut * 0.78, base = haut - couronne; // la couronne commence à 22 % de la hauteur
+        o.position.set(x, base, z);
         o.rotation.set(0, rand() * Math.PI, 0);
-        const haut = s * (6 + rand() * 6.5); // hauteur : 5 à 13 m, chaque arbre a sa taille
-        o.scale.set(haut * (0.8 + rand() * 0.45), haut, haut * (0.8 + rand() * 0.45)); // plus ou moins large
+        o.scale.set(couronne * (0.7 + rand() * 0.25), couronne, couronne * (0.7 + rand() * 0.25)); // plus étroits : arbres plus « longs »
         o.updateMatrix();
         maillage.setMatrixAt(i, o.matrix);
-        teinte.setHSL(0.02 * (rand() - 0.5), 0.1 * rand(), 0.78 + rand() * 0.22); // petite variation de ton
+        teinte.setHSL(0.02 * (rand() - 0.5), 0.1 * rand(), 0.8 + rand() * 0.2);
         maillage.setColorAt(i, teinte);
+        troncs.push([x, z, base + couronne * 0.35, 0.16 + haut * 0.018]);
       });
       maillage.frustumCulled = false;
       scene.add(maillage);
     });
+    // un seul tronc par arbre, plus gros
+    const tronc = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 1, 8), mat(0x5b4129), troncs.length);
+    troncs.forEach(([x, z, h, r], i) => {
+      o.position.set(x, h / 2, z); o.rotation.set(0, 0, 0); o.scale.set(r, h, r); o.updateMatrix();
+      tronc.setMatrixAt(i, o.matrix);
+    });
+    tronc.castShadow = true; tronc.frustumCulled = false;
+    scene.add(tronc);
   }
   if (trunks.length) {
-    const NOMS_ARBRES = ['arbre_rose', 'arbre_1', 'arbre_2', 'arbre_a_automne', 'arbre_a_clair', 'arbre_a_sombre', 'arbre_b_automne', 'arbre_b_clair', 'arbre_b_sombre'];
+    const NOMS_ARBRES = ['couronne_rose', 'couronne_1', 'couronne_2', 'couronne_a_automne', 'couronne_a_clair', 'couronne_a_sombre', 'couronne_b_automne', 'couronne_b_clair', 'couronne_b_sombre'];
     // chaque image absente est simplement ignorée ; s'il n'y en a aucune, on garde les formes simples
     Promise.all(NOMS_ARBRES.map((n) => chargerImage(n + '.png').catch(() => null))).then((liste) => {
       const ok = liste.filter(Boolean);
@@ -570,8 +802,10 @@ export function createIsland(game, colliders, collision) {
   let temps = 0;
   return {
     spawnPoints,
+    riviere: RIVIERE.filter((_, i) => i % 2 === 0).map(([x, z, largeur]) => ({ x, z, largeur: Math.round(largeur * 10) / 10 })),
     update(dt) {
       city.update(dt);
+      if (riviereTex) riviereTex.offset.x -= dt * 0.06; // le courant
       temps += dt;
       if (temps > 0.3 && game.camera) {
         temps = 0;

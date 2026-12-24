@@ -1,10 +1,12 @@
 // Armes (Claude A). Étape 13 : on porte 2 armes au maximum (touches 1 et 2) ; les autres se ramassent avec E.
 // Ramasser une arme remplace celle qu'on tient en main, qui tombe par terre avec ses munitions.
+import { zoneTouchee, pireZone, MULTIPLICATEUR } from './zones.js';
 import * as THREE from 'three';
 import { tirer } from './hitscan.js';
 import { ARMES_DEPART } from './definitions.js';
 import { creerVisuel } from './visuel.js';
 import { createPickups } from './pickups.js';
+import { creerMains } from './mains.js';
 
 const PORTEE = 100;        // mètres
 const DUREE_IMPACT = 0.3;  // secondes
@@ -16,7 +18,8 @@ const VITESSE_VISEE = 10;   // vitesse de la transition normal <-> visée (1 / s
 const FOV_VISEE_DEFAUT = 55; // champ de vision en visée (plus petit = plus de zoom)
 const DISTANCE_LACHER = 1;  // l'arme lâchée tombe à 1 m devant le joueur
 
-// options.onHit(ennemi, estMort) est appelée à chaque ennemi touché (pour le marqueur de touche).
+// options.onHit(ennemi, estMort, { degats, zone, point }) est appelée à chaque ennemi touché (marqueur de touche, chiffre de dégâts).
+// zone = 'tete' (x2) | 'torse' | 'jambes' (x0,7) : voir zones.js.
 export function createWeapons(game, options = {}) {
   const canvas = game.renderer.domElement;
 
@@ -47,14 +50,20 @@ export function createWeapons(game, options = {}) {
       }),
       flash
     );
+    const mains = creerMains(THREE, def); // les bras gantés qui tiennent l'arme
+    modele.add(mains.groupe);
     game.camera.add(modele);
-    return { def, modele, flash, base, chargeur, reserve, ouverture: 0 }; // ouverture : dispersion gagnée en tirant (radians)
+    return { def, modele, flash, base, mains, chargeur, reserve, ouverture: 0 }; // ouverture : dispersion gagnée en tirant (radians)
   }
 
   // Les deux places d'armes. Les deux sont toujours remplies.
   const armes = ARMES_DEPART.map((def) => creerArme(def));
   let courante = 0;
   armes[courante].modele.visible = true;
+  // Mains vides : deux poings gantés attachés à la caméra, visibles seulement quand les armes sont rangées
+  const poings = creerMains(THREE, { mains: { droite: [0.2, -0.34, -0.42], gauche: [-0.2, -0.34, -0.42] } });
+  poings.groupe.visible = false;
+  game.camera.add(poings.groupe);
 
   // Remplace l'arme de la place `i` par `def` (avec ses munitions) et renvoie l'ancienne arme.
   function remplacerPlace(i, def, chargeur, reserve) {
@@ -99,6 +108,7 @@ export function createWeapons(game, options = {}) {
   let recharge = 0;    // temps restant de rechargement (0 = pas en train de recharger)
   const son = options.son ?? null;
   let sonVideJoue = false; // le « clic » d'arme vide ne se répète pas en boucle
+  let rangee = false;  // armes rangées : mains vides (touche X), on court plus vite mais on ne tire pas
   let actif = true;    // faux quand le joueur est mort : plus de tir, de recharge ni de changement
 
   const verrouille = () => document.pointerLockElement === canvas;
@@ -118,8 +128,25 @@ export function createWeapons(game, options = {}) {
     a.reserve -= prise;
   }
 
+  function ranger(valeur) {
+    if (rangee === valeur) return;
+    rangee = valeur;
+    recharge = 0; recul = 0; delai = DELAI_CHANGEMENT; visee = false; enTrain = false;
+    cacherFlash();
+    armes[courante].modele.visible = !rangee;
+    poings.groupe.visible = rangee;
+    son?.jouer('changement');
+  }
+
   function changerArme(numero) {
-    if (numero === courante || numero < 0 || numero >= armes.length) return;
+    if (numero < 0 || numero >= armes.length) return;
+    if (rangee) { // les armes étaient rangées : on sort celle demandée
+      armes[courante].modele.visible = false;
+      courante = numero;
+      ranger(false);
+      return;
+    }
+    if (numero === courante) return;
     armes[courante].modele.visible = false;
     courante = numero;
     armes[courante].modele.visible = true;
@@ -183,11 +210,12 @@ export function createWeapons(game, options = {}) {
     const ancienne = remplacerPlace(courante, def, chargeur, reserve);
     const { x, z } = pointDeLacher();
     pickups.poser(ancienne.def, ancienne.chargeur, ancienne.reserve, x, z);
+    if (rangee) ranger(false); // on prend une arme : on la sort
   }
 
   // Le clic qui capture la souris ne tire pas : à ce moment elle n'est pas encore capturée.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && verrouille() && actif) {
+    if (e.button === 0 && verrouille() && actif && !rangee) {
       enTrain = true;
       clic = true;
     }
@@ -198,7 +226,7 @@ export function createWeapons(game, options = {}) {
   });
   // Clic droit maintenu = viser. Pas de menu du navigateur pendant le jeu.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 2 && verrouille() && actif) visee = true;
+    if (e.button === 2 && verrouille() && actif && !rangee) visee = true;
   });
   document.addEventListener('contextmenu', (e) => {
     if (verrouille()) e.preventDefault();
@@ -206,7 +234,8 @@ export function createWeapons(game, options = {}) {
   window.addEventListener('blur', () => { visee = false; });
   document.addEventListener('keydown', (e) => {
     if (!verrouille() || !actif) return;
-    if (e.code === 'KeyR') demarrerRecharge();
+    if (e.code === 'KeyX') { ranger(!rangee); return; } // ranger / sortir l'arme
+    if (e.code === 'KeyR' && !rangee) demarrerRecharge();
     if (options.clavierPris?.(e.code)) return; // une boîte de butin utilise E et les chiffres
     if (e.code === 'KeyE') ramasser();
     // Touches 1, 2... (la rangée de chiffres, quelle que soit la disposition du clavier)
@@ -239,17 +268,64 @@ export function createWeapons(game, options = {}) {
       if (!impact) continue;
       marquerImpact(impact.point);
       if (impact.enemy) {
-        degatsParEnnemi.set(impact.enemy, (degatsParEnnemi.get(impact.enemy) ?? 0) + a.def.degats);
+        const zone = zoneTouchee(impact.point.y - (impact.enemy.object3D?.position?.y ?? 0));
+        const cumul = degatsParEnnemi.get(impact.enemy) ?? { total: 0, zone: null, point: impact.point };
+        cumul.total += a.def.degats * MULTIPLICATEUR[zone];
+        cumul.zone = pireZone(cumul.zone, zone);
+        cumul.point = impact.point;
+        degatsParEnnemi.set(impact.enemy, cumul);
       }
     }
     // Le cône s'ouvre à chaque tir (il se referme tout seul quand on arrête de tirer)
     if (a.def.dispersionParTir) {
       a.ouverture = Math.min(a.def.dispersionMax ?? Infinity, a.ouverture + a.def.dispersionParTir);
     }
-    for (const [ennemi, degats] of degatsParEnnemi) {
-      ennemi.takeDamage(degats, { source: 'player' });
-      options.onHit?.(ennemi, !ennemi.alive);
+    for (const [ennemi, { total, zone, point }] of degatsParEnnemi) {
+      ennemi.takeDamage(total, { source: 'player', zone });
+      options.onHit?.(ennemi, !ennemi.alive, { degats: total, zone, point });
     }
+  }
+
+  // --- Mouvement des mains : balancement en marchant, arme baissée en courant, glissade, rechargement ---
+  let phase = 0;
+  function animerMains(a, dt, v) {
+    const m = options.mouvement?.() ?? {};
+    const vit = m.auSol ? Math.min(1, (m.vitesse ?? 0) / 8) : 0;
+    const amp = vit * (1 - 0.85 * v); // en visée, presque plus de balancement
+    if (amp > 0.01) phase += dt * (m.court ? 12 : 8.5);
+    let x = Math.cos(phase) * 0.012 * amp;
+    let y = Math.sin(phase * 2) * 0.01 * amp;
+    let rz = Math.cos(phase) * 0.03 * amp;
+    let rx = 0;
+    if (m.court) { y -= 0.025 * amp; rx -= 0.12 * amp; rz *= 1.6; } // en courant, l'arme est tenue plus bas, penchée
+    if (m.glisse) { y -= 0.06; rz += 0.35; rx -= 0.1; }                // en glissade, elle bascule sur le côté
+    // Rechargement : l'arme plonge, la main gauche descend vers la ceinture puis revient
+    let gaucheY = 0;
+    if (recharge > 0 && a === arme()) {
+      const p = 1 - recharge / (a.def.dureeRecharge || 1);
+      const plongee = Math.sin(p * Math.PI);
+      y -= 0.12 * plongee; rx += 0.5 * plongee; rz -= 0.25 * plongee;
+      gaucheY = -0.2 * Math.sin(Math.min(1, p * 1.4) * Math.PI);
+    }
+    a.modele.position.x += x;
+    a.modele.position.y += y;
+    a.modele.rotation.x += rx;
+    a.modele.rotation.z += rz;
+    a.mains.gauche.position.y = a.mains.gauche.userData.reposY + gaucheY;
+  }
+
+  // Mains vides : les bras se balancent en alternance quand on marche ou court (comme un vrai sprint)
+  let phasePoings = 0;
+  function animerPoings(dt) {
+    if (!rangee) return;
+    const m = options.mouvement?.() ?? {};
+    const amp = m.auSol ? Math.min(1, (m.vitesse ?? 0) / 8) : 0;
+    if (amp > 0.01) phasePoings += dt * (m.court ? 13 : 9);
+    const balance = Math.sin(phasePoings) * (m.court ? 0.2 : 0.11) * amp;
+    const base = { droite: [0.2, -0.34, -0.42], gauche: [-0.2, -0.34, -0.42] };
+    poings.droite.position.set(base.droite[0], base.droite[1] + Math.abs(Math.cos(phasePoings)) * 0.03 * amp, base.droite[2] + balance);
+    poings.gauche.position.set(base.gauche[0], base.gauche[1] + Math.abs(Math.sin(phasePoings)) * 0.03 * amp, base.gauche[2] - balance);
+    if (m.glisse) { poings.droite.position.y -= 0.05; poings.gauche.position.y -= 0.05; }
   }
 
   // Écart maximum du prochain tir (radians) : base + ouverture due aux tirs précédents, deux fois plus serré en visée.
@@ -260,6 +336,7 @@ export function createWeapons(game, options = {}) {
   return {
     listePickups: () => pickups.liste(),
     prendreArme,
+    ranger, // ranger(true) : mains vides ; ranger(false) : sortir l'arme
     // Pour le sac : [{ nom, chargeur, reserve, courante }]
     listeArmes: () => armes.map((a, i) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, courante: i === courante })),
     // Nouveau champ de vision normal (réglage du joueur) ; appliqué tout de suite si on ne vise pas.
@@ -278,6 +355,7 @@ export function createWeapons(game, options = {}) {
     },
     // Réapparition : armes de départ avec munitions pleines, arme 1 en main, armes du sol remises en place.
     reset() {
+      rangee = false; poings.groupe.visible = false;
       ARMES_DEPART.forEach((def, i) => {
         if (armes[i].def === def) {
           armes[i].chargeur = def.tailleChargeur;
@@ -322,6 +400,9 @@ export function createWeapons(game, options = {}) {
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,
+      rangee, // true = mains vides
+      progressionRecharge: recharge > 0 ? 1 - recharge / (arme().def.dureeRecharge || 1) : 0, // 0 -> 1 pendant le rechargement (cercle au centre)
+      armes: armes.map((a) => ({ nom: a.def.nom, chargeur: a.chargeur, reserve: a.reserve, tailleChargeur: a.def.tailleChargeur })),
       visee: niveauVisee, // 0 = normal, 1 = en pleine visée (pour le viseur)
       lunette: arme().def.lunette ? niveauVisee : 0, // > 0 : le HUD dessine la lunette (sniper)
       dispersion: dispersionActuelle(arme()), // écart du prochain tir en radians (le viseur s'ouvre avec)
@@ -342,7 +423,7 @@ export function createWeapons(game, options = {}) {
           recharge = 0;
           finirRecharge();
         }
-      } else if (actif && verrouille() && delai === 0) {
+      } else if (actif && !rangee && verrouille() && delai === 0) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();
@@ -367,13 +448,13 @@ export function createWeapons(game, options = {}) {
       }
 
       // Visée : transition douce, zoom de la caméra, arme ramenée au centre de l'écran
-      const cible = visee && actif ? 1 : 0;
+      const cible = visee && actif && !rangee ? 1 : 0;
       const pas = VITESSE_VISEE * dt;
       niveauVisee += Math.max(-pas, Math.min(pas, cible - niveauVisee));
       appliquerFov();
       const v = niveauVisee;
       // Arme à lunette en pleine visée : on regarde à travers la lunette (dessinée par le HUD), l'arme disparaît
-      a.modele.visible = !(a.def.lunette && v > 0.85);
+      a.modele.visible = !rangee && !(a.def.lunette && v > 0.85);
       // Position de l'arme en visée : au centre (x = 0), un peu plus haut. `positionVisee` dans la
       // définition de l'arme peut la régler à la main ([droite, haut, devant]).
       const pv = a.def.positionVisee ?? [0, a.base.y + 0.07, a.base.z + 0.05];
@@ -387,6 +468,9 @@ export function createWeapons(game, options = {}) {
         a.base.z + (pv[2] - a.base.z) * v + reculEffectif * 0.08 * a.def.recul
       );
       a.modele.rotation.x = reculEffectif * 0.15 * a.def.recul;
+      a.modele.rotation.z = 0;
+      animerMains(a, dt, v);
+      animerPoings(dt);
 
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {

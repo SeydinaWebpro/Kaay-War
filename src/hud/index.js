@@ -1,6 +1,11 @@
 // Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
 import { createCarte } from './carte.js';
+import { createBarreArmes } from './barre-armes.js';
+import { createProgression } from './progression.js';
+import { createDegats } from './degats.js';
+import { createDirection } from './direction.js';
+import { preparerImages } from './icones.js';
 
 export function createHud(game) {
   const carte = createCarte(game); // la grande carte (touche M) ; ses repères s'affichent aussi sur le radar
@@ -56,7 +61,7 @@ export function createHud(game) {
     'border-radius:50%;border:2px solid rgba(255,255,255,0.7);box-shadow:0 0 6px #000;';
   racine.append(radar);
   const texteRepere = document.createElement('div'); // « Repère 2 : 143 m » sous la mini-carte
-  texteRepere.style.cssText = 'position:absolute;right:16px;top:' + (RADAR_TAILLE + 22) + 'px;width:' + RADAR_TAILLE + 'px;text-align:center;font-size:14px;color:#ffd34d;display:none;';
+  texteRepere.style.cssText = 'position:absolute;right:16px;top:' + (RADAR_TAILLE + 22) + 'px;width:' + RADAR_TAILLE + 'px;text-align:center;font-size:14px;color:#5aa8ff;text-shadow:0 1px 3px #000;display:none;';
   racine.append(texteRepere);
   let dernierTexteRepere = null;
   const ctxRadar = radar.getContext ? radar.getContext('2d') : null; // absent hors navigateur (tests)
@@ -101,7 +106,7 @@ export function createHud(game) {
     }
     ctx.restore();
     // Repères posés sur la grande carte : un losange jaune ; s'il est trop loin, collé au bord du radar dans sa direction
-    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#2f8cff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     for (const rep of carte.reperes) {
       const dx = rep.x - r.x, dz = rep.z - r.z;
       let px = c + echelle * (cos * dx - sin * dz), py = c + echelle * (sin * dx + cos * dz);
@@ -130,20 +135,30 @@ export function createHud(game) {
   const remplissageVie = document.createElement('div');
   remplissageVie.style.cssText = 'height:100%;background:#3ecf4a;';
   fondVie.append(remplissageVie);
-  blocVie.append(texteVie, fondVie);
+  // Protection (gilet) : une 2e ligne sous la vie, visible seulement quand on porte un gilet
+  const blocArmure = document.createElement('div');
+  blocArmure.style.cssText = 'display:none;margin-top:8px;';
+  const texteArmure = document.createElement('div');
+  texteArmure.style.cssText = 'font-size:14px;margin-bottom:4px;';
+  const fondArmure = document.createElement('div');
+  fondArmure.style.cssText = 'height:10px;background:rgba(0,0,0,0.5);border:1px solid #fff;';
+  const remplissageArmure = document.createElement('div');
+  remplissageArmure.style.cssText = 'height:100%;background:#4aa3ff;';
+  fondArmure.append(remplissageArmure);
+  blocArmure.append(texteArmure, fondArmure);
+  let derniereArmure = -1;
+  blocVie.append(texteVie, fondVie, blocArmure);
   racine.append(blocVie);
 
-  // --- Munitions (en bas à droite) ---
-  const munitions = document.createElement('div');
-  munitions.style.cssText =
-    'position:absolute;right:24px;bottom:24px;font-size:28px;font-weight:bold;text-align:right;';
-  const nomArme = document.createElement('div');
-  nomArme.style.cssText = 'font-size:14px;font-weight:normal;';
-  const infoRecharge = document.createElement('div');
-  infoRecharge.style.cssText = 'font-size:14px;font-weight:normal;min-height:18px;';
-  const texteMunitions = document.createElement('div');
-  munitions.append(nomArme, infoRecharge, texteMunitions);
-  racine.append(munitions);
+  // --- Armes, munitions, kits et grenades (en bas à droite) et cercle de rechargement / soin (au centre) ---
+  preparerImages(game);
+  const barreArmes = createBarreArmes();
+  racine.append(barreArmes.element);
+  const progression = createProgression();
+  racine.append(progression.element);
+  const degats = createDegats(game, racine);
+  const direction = createDirection(); // traces de pas : d'où vient un ennemi proche
+  racine.append(direction.element);
 
   // --- Flash rouge sur les bords de l'écran quand le joueur est touché ---
   const flash = document.createElement('div');
@@ -199,14 +214,6 @@ export function createHud(game) {
   // Le flash se déclenche tout seul à chaque événement 'player:damaged' (voir CONTRACT.md).
   game?.events.on('player:damaged', ({ amount }) => flashDegats(amount));
 
-  // --- Barre d'armes (en bas, au centre) : une case par arme, celle en main est éclairée ---
-  const barreArmes = document.createElement('div');
-  barreArmes.style.cssText =
-    'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:8px;';
-  racine.append(barreArmes);
-  let casesArmes = [];
-  let dernieresNoms = null;
-
   // --- Message d'invite (au-dessus de la barre d'armes) : « E : ramasser ... » ---
   const texteInvite = document.createElement('div');
   texteInvite.style.cssText =
@@ -238,10 +245,6 @@ export function createHud(game) {
 
   // On ne touche à la page que si une valeur a changé.
   let derniereVie = null;
-  let dernierTexteMunitions = null;
-  let dernierRecharge = null;
-  let dernierNom = null;
-  let dernierIndex = null;
 
   let radarVoulu = true; // réglage du joueur : radar affiché ou non
   return {
@@ -254,6 +257,7 @@ export function createHud(game) {
     flashSoin, // petit flash vert quand on est soigné
     flashMunitions, // petit flash jaune quand on prend des munitions
     ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
+    chiffreDegats: (point, valeur, zone) => degats.afficher(point, valeur, zone), // chiffre qui sort de l'ennemi touché
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
@@ -279,7 +283,7 @@ export function createHud(game) {
         if (radar.style.display !== (cache ? 'none' : 'block')) radar.style.display = cache ? 'none' : 'block';
         if (!cache) dessinerRadar(etat.radar);
         const proche = carte.plusProche(etat.radar.x, etat.radar.z);
-        const texte = proche && !cache ? 'Repère ' + proche.numero + ' : ' + Math.round(proche.distance) + ' m' : '';
+        const texte = proche && !cache ? 'Repère : ' + Math.round(proche.distance) + ' m' : '';
         if (texte !== dernierTexteRepere) {
           dernierTexteRepere = texte;
           texteRepere.textContent = texte;
@@ -299,45 +303,20 @@ export function createHud(game) {
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
-      // Barre d'armes : on refait les cases quand les armes portées changent, puis on éclaire celle en main.
-      const cleNoms = etat.noms ? etat.noms.join('|') : null;
-      if (etat.noms && cleNoms !== dernieresNoms) {
-        dernieresNoms = cleNoms;
-        barreArmes.replaceChildren();
-        casesArmes = etat.noms.map((n, i) => {
-          const c = document.createElement('div');
-          c.textContent = (i + 1) + '  ' + n;
-          c.style.cssText = 'padding:6px 12px;font-size:14px;border:1px solid #fff;';
-          barreArmes.append(c);
-          return c;
-        });
-        dernierIndex = null; // force le style « arme en main » sur les nouvelles cases
+      degats.maj();
+      const arm = Math.round(etat.armure ?? 0);
+      if (arm !== derniereArmure) {
+        derniereArmure = arm;
+        blocArmure.style.display = arm > 0 ? 'block' : 'none';
+        texteArmure.textContent = 'Protection : ' + arm;
+        remplissageArmure.style.width = Math.min(100, arm) + '%';
       }
+      direction.maj(etat.ennemisProches ?? [], etat.porteeEnnemis);
+      barreArmes.maj(etat.rangee ? { ...etat, index: -1 } : etat); // mains vides : aucune arme n'est mise en avant
+      progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);
       if (etat.invite !== undefined && etat.invite !== derniereInvite) {
         derniereInvite = etat.invite;
         texteInvite.textContent = etat.invite;
-      }
-      if (etat.index !== dernierIndex) {
-        dernierIndex = etat.index;
-        casesArmes.forEach((c, i) => {
-          const active = i === etat.index;
-          c.style.background = active ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.5)';
-          c.style.color = active ? '#000' : '#fff';
-          c.style.textShadow = active ? 'none' : '0 0 4px #000';
-        });
-      }
-      if (etat.nom !== dernierNom) {
-        dernierNom = etat.nom;
-        nomArme.textContent = etat.nom ?? '';
-      }
-      const t = etat.chargeur + ' / ' + etat.reserve;
-      if (t !== dernierTexteMunitions) {
-        dernierTexteMunitions = t;
-        texteMunitions.textContent = t;
-      }
-      if (etat.rechargement !== dernierRecharge) {
-        dernierRecharge = etat.rechargement;
-        infoRecharge.textContent = etat.rechargement ? 'Rechargement...' : '';
       }
     },
   };

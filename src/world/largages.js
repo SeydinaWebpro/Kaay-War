@@ -11,7 +11,7 @@
 // Pour tester sans mode de jeu : ajouter ?largage=1 à l'adresse (premier avion après 10 s).
 import * as THREE from 'three';
 
-const CAISSE = [1.8, 1.2, 1.2];   // largeur, hauteur, profondeur en mètres (grosse caisse)
+const CAISSE = [2.4, 1.9, 2.4];   // largeur, hauteur, profondeur en mètres (grosse caisse, comme celle de l'image)
 const HAUTEUR_LACHER = 170;
 const VITESSE_CHUTE = 7;          // m/s sous le parachute
 const FUMEE_VIE = 6;              // durée de vie d'une bouffée de fumée (s)
@@ -27,18 +27,18 @@ export function createLargages(game, avion, colliders, collision) {
   let actif = false, compte = 0, intervalle = 60, aLache = false, cibleT = 0.5;
 
   // --- matières ---
-  const bois = new THREE.MeshStandardMaterial({ color: 0x5a6b3c, roughness: 0.85 });   // vert militaire
-  const bandes = new THREE.MeshStandardMaterial({ color: 0xe8e2cf, roughness: 0.8 });
-  const croix = new THREE.MeshStandardMaterial({ color: 0xc0281e, roughness: 0.8 });
+  const bois = new THREE.MeshStandardMaterial({ color: 0x9a2c1a, roughness: 0.85 });   // planches rouille (image caisse_largage.jpg)
+  new THREE.TextureLoader().load('./models/private/textures/caisse_largage.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; bois.map = t; bois.color.set(0xffffff); bois.needsUpdate = true; }, undefined, () => {});
+  const bandes = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.6 });   // sangles noires
+  const bache = new THREE.MeshStandardMaterial({ color: 0x28a8d8, roughness: 0.35, metalness: 0.1 }); // bâche bleue
   const voile = new THREE.MeshLambertMaterial({ color: 0xe8e8e0, side: THREE.DoubleSide });
   const voileRouge = new THREE.MeshLambertMaterial({ color: 0xc0281e, side: THREE.DoubleSide });
   const geoCaisse = new THREE.BoxGeometry(CAISSE[0], CAISSE[1], CAISSE[2]);
-  const geoBande = new THREE.BoxGeometry(0.22, CAISSE[1] + 0.04, CAISSE[2] + 0.04);
-  const geoBande2 = new THREE.BoxGeometry(CAISSE[0] + 0.04, 0.22, CAISSE[2] + 0.04);
-  const geoCroixH = new THREE.BoxGeometry(0.5, 0.14, 0.02), geoCroixV = new THREE.BoxGeometry(0.14, 0.5, 0.02);
-  const geoVoile = new THREE.SphereGeometry(3.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const geoBande = new THREE.BoxGeometry(0.16, CAISSE[1] + 0.3, CAISSE[2] + 0.06);
+  const geoBache = new THREE.BoxGeometry(CAISSE[0] + 0.14, 0.28, CAISSE[2] + 0.14);
+  const geoVoile = new THREE.SphereGeometry(4.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
 
-  // texture d'une bouffée de fumée rouge (dégradé circulaire)
+  // texture d'une bouffée de fumée rouge : la photo de fumigène (fumee_rouge.png) ; en attendant, un dégradé circulaire
   let texFumee = null;
   if (typeof document !== 'undefined') {
     const c = document.createElement('canvas');
@@ -49,26 +49,26 @@ export function createLargages(game, avion, colliders, collision) {
     g.fillStyle = d; g.fillRect(0, 0, 64, 64);
     texFumee = new THREE.CanvasTexture(c);
   }
+  const fumeeMats = []; // les matières de toutes les bouffées (pour leur donner la photo une fois chargée)
+  new THREE.TextureLoader().load('./models/private/textures/fumee_rouge.png', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; texFumee = t;
+    for (const m of fumeeMats) { m.map = t; m.needsUpdate = true; }
+  }, undefined, () => {});
 
   function fabriquerCaisse(x, z) {
     const groupe = new THREE.Group();
     const corps = new THREE.Mesh(geoCaisse, bois);
     corps.castShadow = corps.receiveShadow = true;
     groupe.add(corps);
-    const b1 = new THREE.Mesh(geoBande, bandes); b1.position.x = -0.55; groupe.add(b1);
-    const b2 = new THREE.Mesh(geoBande, bandes); b2.position.x = 0.55; groupe.add(b2);
-    for (const sz of [1, -1]) { // croix rouge de chaque côté
-      const h = new THREE.Mesh(geoCroixH, croix), v = new THREE.Mesh(geoCroixV, croix);
-      h.position.set(0, 0, sz * (CAISSE[2] / 2 + 0.03)); v.position.copy(h.position);
-      groupe.add(h, v);
-    }
+    for (const bx of [-0.9, -0.3, 0.3, 0.9]) { const b = new THREE.Mesh(geoBande, bandes); b.position.set(bx, 0.1, 0); groupe.add(b); }
+    const toile = new THREE.Mesh(geoBache, bache); toile.position.y = CAISSE[1] / 2 + 0.1; groupe.add(toile);
     // parachute : une demi-sphère, et des cordes jusqu'aux coins de la caisse
     const dome = new THREE.Mesh(geoVoile, (caisses.length % 2) ? voile : voileRouge);
-    dome.position.y = 6.5;
+    dome.position.y = 7.5;
     groupe.add(dome);
     const pts = [];
-    for (const [cx, cz] of [[-0.9, -0.6], [0.9, -0.6], [-0.9, 0.6], [0.9, 0.6]]) {
-      pts.push(cx, CAISSE[1] / 2, cz, cx * 3.4, 6.5, cz * 5);
+    for (const [cx, cz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
+      pts.push(cx, CAISSE[1] / 2 + 0.2, cz, cx * 3.6, 7.5, cz * 3.6);
     }
     const geoCordes = new THREE.BufferGeometry();
     geoCordes.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -86,6 +86,7 @@ export function createLargages(game, avion, colliders, collision) {
     if (texFumee) {
       for (let i = 0; i < NB_FUMEE; i++) {
         const m = new THREE.SpriteMaterial({ map: texFumee, transparent: true, depthWrite: false, fog: true, opacity: 0 });
+        fumeeMats.push(m);
         const s = new THREE.Sprite(m);
         s.visible = false; s.frustumCulled = false;
         scene.add(s);
@@ -134,7 +135,7 @@ export function createLargages(game, avion, colliders, collision) {
     c.groupe.position.y = c.y;
     c.groupe.rotation.set(0, c.balancement, 0);
     c.groupe.remove(c.dome); c.groupe.remove(c.cordes); // le parachute tombe à côté (on l'enlève)
-    const cx = c.x, cz = c.z, r = 1.0; // obstacle (la caisse est tournée : on prend un carré qui la contient)
+    const cx = c.x, cz = c.z, r = 1.5; // obstacle (la caisse est tournée : on prend un carré qui la contient)
     colliders.push(new THREE.Box3(new THREE.Vector3(cx - r, 0, cz - r), new THREE.Vector3(cx + r, CAISSE[1], cz + r)));
     collision.addBox(cx - r, cz - r, cx + r, cz + r, 0, CAISSE[1]);
   }
