@@ -4,6 +4,7 @@ import { createCarte } from './carte.js';
 import { createBarreArmes } from './barre-armes.js';
 import { createProgression } from './progression.js';
 import { createDegats } from './degats.js';
+import { createDirection } from './direction.js';
 import { preparerImages } from './icones.js';
 
 export function createHud(game) {
@@ -144,6 +145,8 @@ export function createHud(game) {
   const progression = createProgression();
   racine.append(progression.element);
   const degats = createDegats(game, racine);
+  const direction = createDirection(); // traces de pas : d'où vient un ennemi proche
+  racine.append(direction.element);
 
   // --- Flash rouge sur les bords de l'écran quand le joueur est touché ---
   const flash = document.createElement('div');
@@ -289,6 +292,7 @@ export function createHud(game) {
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
       degats.maj();
+      direction.maj(etat.ennemisProches ?? [], etat.porteeEnnemis);
       barreArmes.maj(etat);
       progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);
       if (etat.invite !== undefined && etat.invite !== derniereInvite) {

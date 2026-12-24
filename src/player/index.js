@@ -121,7 +121,24 @@ export function createPlayer(game) {
         m.yMax = p.y;
       }
       m.x = p.x; m.y = p.y; m.z = p.z;
+      m.actif = d > 0.002 ? 0.8 : Math.max(0, (m.actif ?? 0) - dtEnnemis); // bouge = fait du bruit (encore 0,8 s après)
     }
+  }
+  let dtEnnemis = 0.016;
+  // Les ennemis proches qui font du bruit (ou très près), vus depuis notre regard : angle 0 = devant, positif = à droite
+  const PORTEE_DIRECTION = 35, TRES_PRES = 8;
+  function directionsEnnemis() {
+    const cam = game.camera.position, yaw = look.getYaw();
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const liste = [];
+    for (const e of game.enemies?.list ?? []) {
+      const m = memoireEnnemis.get(e);
+      if (!e.alive || !e.object3D || !m) continue;
+      const dx = e.object3D.position.x - cam.x, dz = e.object3D.position.z - cam.z, distance = Math.hypot(dx, dz);
+      if (distance > PORTEE_DIRECTION || (!(m.actif > 0) && distance > TRES_PRES)) continue;
+      liste.push({ angle: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), distance });
+    }
+    return liste;
   }
   // Un ennemi vient de nous tirer dessus : le coup part de l'ennemi vivant le plus proche
   function sonTirEnnemi() {
@@ -289,6 +306,7 @@ export function createPlayer(game) {
       // Oreille du joueur + bruits des ennemis (pas, atterrissages), venant de leur direction
       const cam = game.camera.position, yaw = look.getYaw();
       son.ecouteur(cam.x, cam.y, cam.z, -Math.sin(yaw), -Math.cos(yaw));
+      dtEnnemis = dt;
       sonsDesEnnemis();
       weapons.update(dt);
       // Visée : la souris et la marche ralentissent avec le zoom
@@ -305,7 +323,7 @@ export function createPlayer(game) {
       butin.update(dt);
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
-      hud.update({ kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
+      hud.update({ ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
 
