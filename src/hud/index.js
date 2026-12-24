@@ -135,7 +135,19 @@ export function createHud(game) {
   const remplissageVie = document.createElement('div');
   remplissageVie.style.cssText = 'height:100%;background:#3ecf4a;';
   fondVie.append(remplissageVie);
-  blocVie.append(texteVie, fondVie);
+  // Protection (gilet) : une 2e ligne sous la vie, visible seulement quand on porte un gilet
+  const blocArmure = document.createElement('div');
+  blocArmure.style.cssText = 'display:none;margin-top:8px;';
+  const texteArmure = document.createElement('div');
+  texteArmure.style.cssText = 'font-size:14px;margin-bottom:4px;';
+  const fondArmure = document.createElement('div');
+  fondArmure.style.cssText = 'height:10px;background:rgba(0,0,0,0.5);border:1px solid #fff;';
+  const remplissageArmure = document.createElement('div');
+  remplissageArmure.style.cssText = 'height:100%;background:#4aa3ff;';
+  fondArmure.append(remplissageArmure);
+  blocArmure.append(texteArmure, fondArmure);
+  let derniereArmure = -1;
+  blocVie.append(texteVie, fondVie, blocArmure);
   racine.append(blocVie);
 
   // --- Armes, munitions, kits et grenades (en bas à droite) et cercle de rechargement / soin (au centre) ---
@@ -292,6 +304,13 @@ export function createHud(game) {
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
       degats.maj();
+      const arm = Math.round(etat.armure ?? 0);
+      if (arm !== derniereArmure) {
+        derniereArmure = arm;
+        blocArmure.style.display = arm > 0 ? 'block' : 'none';
+        texteArmure.textContent = 'Protection : ' + arm;
+        remplissageArmure.style.width = Math.min(100, arm) + '%';
+      }
       direction.maj(etat.ennemisProches ?? [], etat.porteeEnnemis);
       barreArmes.maj(etat);
       progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);

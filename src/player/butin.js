@@ -35,6 +35,7 @@ export function convertirObjetLargage(o) {
   if (o.type === 'kit_medical') return { type: 'soin', quantite: q };
   if (typeof o.type === 'string' && o.type.startsWith('munitions')) return { type: 'munitions', variante: o.type.replace('munitions_', ''), quantite: q };
   if (o.type === 'grenade') return { type: 'grenade', quantite: q };
+  if (typeof o.type === 'string' && o.type.startsWith('gilet')) return { type: 'gilet', quantite: 1, valeur: o.valeur ?? 100 };
   return null;
 }
 
@@ -61,6 +62,7 @@ export function createButin(game, { son } = {}) {
     }];
     if (Math.random() < 0.6) contenu.push({ type: 'munitions', variante: 'sac', quantite: 1 });
     if (Math.random() < 0.35) contenu.push({ type: 'soin', quantite: 1 });
+    if (Math.random() < 0.15) contenu.push({ type: 'gilet', quantite: 1, valeur: 100 });
     return contenu;
   }
 
@@ -126,7 +128,7 @@ export function createButin(game, { son } = {}) {
 
   // Ajoute un objet dans une boîte (les piles du même genre s'additionnent)
   function ajouter(b, objet) {
-    if (objet.type !== 'arme') {
+    if (objet.type !== 'arme' && objet.type !== 'gilet') { // un gilet n'est pas empilé : chacun a son niveau
       const meme = b.contenu.find((o) => o.type === objet.type && (o.variante ?? '') === (objet.variante ?? ''));
       if (meme) { meme.quantite = (meme.quantite ?? 1) + (objet.quantite ?? 1); return; }
     }

@@ -1,4 +1,5 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
+import { createArmure } from './armure.js';
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -30,6 +31,7 @@ export function createPlayer(game) {
     onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
+  const armure = createArmure(); // gilet pare-balles
   const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
   const sac = createSac(game, {
@@ -45,7 +47,7 @@ export function createPlayer(game) {
   });
   // Menu d'objets transparent : Tab = le sac, E près d'une boîte de butin ou d'une caisse larguée = la caisse et le sac
   const menu = createMenuObjets(game, {
-    sac, butin, weapons, son,
+    sac, butin, weapons, son, armure,
     position: () => game.camera.position,
     devant: () => { const yaw = look.getYaw(); return { x: -Math.sin(yaw), z: -Math.cos(yaw) }; },
   });
@@ -161,6 +163,7 @@ export function createPlayer(game) {
     look,
     movement,
     weapons,
+    armure, // gilet : armure.niveau() (0 à 100), armure.equiper(valeur)
     get dead() {
       return this.health <= 0;
     },
@@ -223,9 +226,10 @@ export function createPlayer(game) {
 
     takeDamage(amount) {
       if (this.dead) return; // un joueur mort ne prend plus de dégâts
-      this.health = Math.max(0, this.health - amount);
+      const surLaVie = armure.absorber(amount); // le gilet prend une partie du coup
+      this.health = Math.max(0, this.health - surLaVie);
       sac.annulerSoin(); // être touché interrompt le soin (le kit n'est pas perdu)
-      game.events.emit('player:damaged', { amount, health: this.health });
+      game.events.emit('player:damaged', { amount, health: this.health, armure: armure.niveau() });
       son.jouer(this.health === 0 ? 'mort' : 'degats');
       sonTirEnnemi();
       if (this.health === 0) {
@@ -245,6 +249,7 @@ export function createPlayer(game) {
       const points = game.world.spawnPoints;
       const p = point ?? points[Math.floor(Math.random() * points.length)] ?? spawn;
       this.health = VIE_MAX;
+      armure.reset();
       movement.reset(p.x, p.y, p.z);
       weapons.reset();
       weapons.setActif(true);
@@ -323,7 +328,7 @@ export function createPlayer(game) {
       butin.update(dt);
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
-      hud.update({ ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
+      hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
 

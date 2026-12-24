@@ -9,7 +9,7 @@ import { SOIN } from './sac.js';
 
 const NOMS_MUNITIONS = { fusil: 'Munitions de fusil', pistolet: 'Munitions de pistolet', pompe: 'Munitions de pompe', sac: 'Lot de munitions' };
 
-export function createMenuObjets(game, { sac, butin, weapons, son, position, devant }) {
+export function createMenuObjets(game, { sac, butin, weapons, son, armure, position, devant }) {
   const inventaire = createInventaire(game);
   let boite = null;   // la boîte / caisse affichée à droite (null = sac seul)
   let depot = null;   // boîte créée aux pieds du joueur pour y déposer, quand on n'ouvre pas de caisse
@@ -21,6 +21,7 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
     }));
     const { kits, lots } = sac.etat();
     if (kits > 0) liste.push({ type: 'kit', nom: 'Kit médical', detail: `+${SOIN} PV · touche H`, quantite: kits, indice: 'Clic : déposer un kit' });
+    if (armure?.possede()) liste.push({ type: 'gilet', nom: 'Gilet pare-balles', detail: `protection ${armure.niveau()} / 100`, indice: 'Glisser vers « jeter » ou clic : l’enlever et le déposer' });
     if (lots > 0) liste.push({ type: 'munitions', nom: 'Lot de munitions', detail: 'touche G', quantite: lots, indice: 'Clic : déposer un lot' });
     return liste;
   }
@@ -28,6 +29,7 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
   function vignettesBoite() {
     return boite.contenu.map((o) => {
       if (o.type === 'arme') return { type: 'arme', nom: o.def.nom, detail: `${o.chargeur} / ${o.reserve}`, indice: `Clic : prendre (remplace ${weapons.listeArmes().find((a) => a.courante)?.nom ?? 'l’arme en main'})` };
+      if (o.type === 'gilet') return { type: 'gilet', nom: 'Gilet pare-balles', detail: `protection ${o.valeur ?? 100}`, indice: 'Clic : l’enfiler (protège de 60 % des dégâts)' };
       if (o.type === 'soin') return { type: 'kit', nom: 'Kit médical', detail: `+${SOIN} PV`, quantite: o.quantite ?? 1, indice: 'Clic : prendre' };
       if (o.type === 'munitions') return { type: 'munitions', nom: NOMS_MUNITIONS[o.variante] ?? 'Munitions', quantite: o.quantite ?? 1, indice: 'Clic : prendre' };
       return { type: 'grenade', nom: 'Grenade', detail: 'bientôt', quantite: o.quantite ?? 1, actif: false, indice: 'Les grenades ne sont pas encore dans le jeu' };
@@ -41,6 +43,8 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
     if (o.type === 'arme') {
       weapons.prendreArme(o.def, o.chargeur, o.reserve);
       boite.contenu.splice(i, 1);
+    } else if (o.type === 'gilet') {
+      if (armure?.equiper(o.valeur ?? 100)) { o.quantite = 0; son?.jouer('ramasser'); }
     } else if (o.type === 'soin' || o.type === 'munitions') {
       const ajouter = o.type === 'soin' ? () => sac.ajouterKit() : () => sac.ajouterLot();
       let pris = 0;
@@ -55,7 +59,8 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
     const vignette = vignettesSac()[i];
     if (!vignette) return;
     let objet = null;
-    if (vignette.type === 'kit' && sac.retirerKit()) objet = { type: 'soin', quantite: 1 };
+    if (vignette.type === 'gilet') { const v = armure?.retirer() ?? 0; if (v > 0) objet = { type: 'gilet', quantite: 1, valeur: v }; }
+    else if (vignette.type === 'kit' && sac.retirerKit()) objet = { type: 'soin', quantite: 1 };
     else if (vignette.type === 'munitions' && sac.retirerLot()) objet = { type: 'munitions', variante: 'sac', quantite: 1 };
     if (!objet) return;
     if (versSol || !boite || !butin.existe(boite)) {

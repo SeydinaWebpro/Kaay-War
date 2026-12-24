@@ -73,6 +73,10 @@ function dessinerObjet(ctx, type, nom) {
     ctx.fillStyle = '#e8c060';
     for (let i = 0; i < 4; i++) { ctx.fillRect(22 + i * 16, 22, 9, 28); ctx.beginPath(); ctx.arc(26.5 + i * 16, 22, 4.5, 0, 7); ctx.fillStyle = '#b87333'; ctx.fill(); ctx.fillStyle = '#e8c060'; }
     ctx.fillStyle = '#e8c060'; ctx.fillRect(26, 60, 48, 6);
+  } else if (type === 'gilet') {
+    forme(ctx, [[30, 18], [42, 24], [58, 24], [70, 18], [84, 30], [76, 44], [76, 84], [24, 84], [24, 44], [16, 30]], '#4d5f78');
+    rect(ctx, 34, 40, 32, 10, '#6f84a3'); rect(ctx, 34, 56, 32, 10, '#6f84a3'); rect(ctx, 34, 72, 32, 8, '#6f84a3');
+    ctx.fillStyle = '#1b2128'; ctx.fillRect(48, 24, 4, 56);
   } else if (type === 'grenade') {
     ctx.beginPath(); ctx.ellipse(50, 56, 22, 26, 0, 0, 7); ctx.fillStyle = '#4a5a32'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = CONTOUR; ctx.stroke();
     rect(ctx, 44, 20, 12, 10, ACIER2);
@@ -85,7 +89,7 @@ function dessinerObjet(ctx, type, nom) {
 
 // Renvoie un élément <canvas> (ou <img> si l'utilisateur a fourni son PNG) de `taille` pixels, fond transparent
 export function creerIcone(type, nom, taille = 72) {
-  const nomCle = type === 'kit' || type === 'soin' ? 'kit_medical' : type === 'munitions' ? 'munitions' : type === 'grenade' ? 'grenade' : cle(nom);
+  const nomCle = type === 'kit' || type === 'soin' ? 'kit_medical' : type === 'munitions' ? 'munitions' : type === 'grenade' ? 'grenade' : type === 'gilet' ? 'gilet' : cle(nom);
   if (disponibles?.has(nomCle)) {
     const img = document.createElement('img');
     img.src = `./icones/${nomCle}.png`;
