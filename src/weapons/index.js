@@ -6,6 +6,7 @@ import { tirer } from './hitscan.js';
 import { ARMES_DEPART } from './definitions.js';
 import { creerVisuel } from './visuel.js';
 import { createPickups } from './pickups.js';
+import { creerMains } from './mains.js';
 
 const PORTEE = 100;        // mètres
 const DUREE_IMPACT = 0.3;  // secondes
@@ -49,8 +50,10 @@ export function createWeapons(game, options = {}) {
       }),
       flash
     );
+    const mains = creerMains(THREE, def); // les bras gantés qui tiennent l'arme
+    modele.add(mains.groupe);
     game.camera.add(modele);
-    return { def, modele, flash, base, chargeur, reserve, ouverture: 0 }; // ouverture : dispersion gagnée en tirant (radians)
+    return { def, modele, flash, base, mains, chargeur, reserve, ouverture: 0 }; // ouverture : dispersion gagnée en tirant (radians)
   }
 
   // Les deux places d'armes. Les deux sont toujours remplies.
@@ -259,6 +262,34 @@ export function createWeapons(game, options = {}) {
     }
   }
 
+  // --- Mouvement des mains : balancement en marchant, arme baissée en courant, glissade, rechargement ---
+  let phase = 0;
+  function animerMains(a, dt, v) {
+    const m = options.mouvement?.() ?? {};
+    const vit = m.auSol ? Math.min(1, (m.vitesse ?? 0) / 8) : 0;
+    const amp = vit * (1 - 0.85 * v); // en visée, presque plus de balancement
+    if (amp > 0.01) phase += dt * (m.court ? 12 : 8.5);
+    let x = Math.cos(phase) * 0.012 * amp;
+    let y = Math.sin(phase * 2) * 0.01 * amp;
+    let rz = Math.cos(phase) * 0.03 * amp;
+    let rx = 0;
+    if (m.court) { y -= 0.025 * amp; rx -= 0.12 * amp; rz *= 1.6; } // en courant, l'arme est tenue plus bas, penchée
+    if (m.glisse) { y -= 0.06; rz += 0.35; rx -= 0.1; }                // en glissade, elle bascule sur le côté
+    // Rechargement : l'arme plonge, la main gauche descend vers la ceinture puis revient
+    let gaucheY = 0;
+    if (recharge > 0 && a === arme()) {
+      const p = 1 - recharge / (a.def.dureeRecharge || 1);
+      const plongee = Math.sin(p * Math.PI);
+      y -= 0.12 * plongee; rx += 0.5 * plongee; rz -= 0.25 * plongee;
+      gaucheY = -0.2 * Math.sin(Math.min(1, p * 1.4) * Math.PI);
+    }
+    a.modele.position.x += x;
+    a.modele.position.y += y;
+    a.modele.rotation.x += rx;
+    a.modele.rotation.z += rz;
+    a.mains.gauche.position.y = a.mains.gauche.userData.reposY + gaucheY;
+  }
+
   // Écart maximum du prochain tir (radians) : base + ouverture due aux tirs précédents, deux fois plus serré en visée.
   function dispersionActuelle(a) {
     return ((a.def.dispersion ?? 0) + a.ouverture) * (1 - 0.5 * niveauVisee);
@@ -396,6 +427,8 @@ export function createWeapons(game, options = {}) {
         a.base.z + (pv[2] - a.base.z) * v + reculEffectif * 0.08 * a.def.recul
       );
       a.modele.rotation.x = reculEffectif * 0.15 * a.def.recul;
+      a.modele.rotation.z = 0;
+      animerMains(a, dt, v);
 
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {

@@ -26,11 +26,14 @@ export function createPlayer(game) {
   const son = createSon(); // sons fabriqués par le navigateur (pas de fichiers)
   const weapons = createWeapons(game, {
     son,
+    // Pour balancer les mains : vitesse à plat, au sol ?, en train de courir ?, en glissade ?
+    mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding() }),
     // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
     clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
     onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
+  let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
   const armure = createArmure(); // gilet pare-balles
   const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
@@ -312,6 +315,7 @@ export function createPlayer(game) {
       const cam = game.camera.position, yaw = look.getYaw();
       son.ecouteur(cam.x, cam.y, cam.z, -Math.sin(yaw), -Math.cos(yaw));
       dtEnnemis = dt;
+      { const c = game.camera.position; const v = dernierX === null || dt <= 0 ? 0 : Math.hypot(c.x - dernierX, c.z - dernierZ) / dt; vitesseJoueur = v > 25 ? 0 : v; dernierX = c.x; dernierZ = c.z; }
       sonsDesEnnemis();
       weapons.update(dt);
       // Visée : la souris et la marche ralentissent avec le zoom
