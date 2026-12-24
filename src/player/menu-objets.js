@@ -17,7 +17,7 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
   // ---- Vignettes ----
   function vignettesSac() {
     const liste = weapons.listeArmes().map((a) => ({
-      type: 'arme', nom: a.nom, detail: `${a.chargeur} / ${a.reserve}`, badge: a.courante ? 'En main' : '', indice: 'Arme équipée',
+      type: 'arme', nom: a.nom, detail: `${a.chargeur} / ${a.reserve}`, badge: a.courante ? 'En main' : '', indice: 'Arme équipée (les armes ne se jettent pas pour l’instant)',
     }));
     const { kits, lots } = sac.etat();
     if (kits > 0) liste.push({ type: 'kit', nom: 'Kit médical', detail: `+${SOIN} PV · touche H`, quantite: kits, indice: 'Clic : déposer un kit' });
@@ -51,21 +51,21 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
     if (!butin.existe(boite)) { if (boite === depot) depot = null; }
   }
 
-  function deposer(i) {
+  function deposer(i, versSol = false) {
     const vignette = vignettesSac()[i];
     if (!vignette) return;
     let objet = null;
     if (vignette.type === 'kit' && sac.retirerKit()) objet = { type: 'soin', quantite: 1 };
     else if (vignette.type === 'munitions' && sac.retirerLot()) objet = { type: 'munitions', variante: 'sac', quantite: 1 };
     if (!objet) return;
-    if (!boite || !butin.existe(boite)) {
+    if (versSol || !boite || !butin.existe(boite)) {
       // Pas de caisse ouverte : on dépose dans une boîte devant les pieds (la même pour tous les dépôts)
       const p = position(), d = devant();
       // On réutilise une boîte déjà posée tout près (par exemple celle d'un dépôt précédent) plutôt que d'en empiler
       if (!depot || !butin.existe(depot)) depot = butin.boiteProche(p.x + d.x * 0.9, p.z + d.z * 0.9, 1.6) ?? butin.poser(p.x + d.x * 0.9, p.z + d.z * 0.9, []);
-      boite = depot;
+      if (!versSol) boite = depot;
     }
-    butin.ajouter(boite, objet);
+    butin.ajouter(versSol ? depot : boite, objet);
     son?.jouer('ramasser');
   }
 
@@ -73,8 +73,9 @@ export function createMenuObjets(game, { sac, butin, weapons, son, position, dev
     const options = {
       titreSac: (() => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax}`; })(),
       lireSac: vignettesSac,
-      cliquerSac: deposer,
-      aide: avecBoite ? 'Clic sur la caisse : prendre · clic sur le sac : déposer · E / Tab / Échap : fermer' : 'Clic sur un objet du sac : le déposer par terre · Tab / Échap : fermer',
+      cliquerSac: (i) => deposer(i),
+      jeterSac: (i) => deposer(i, true),
+      aide: avecBoite ? 'Clique ou glisse : caisse → sac = prendre · sac → caisse = déposer · E / Tab / Échap : fermer' : 'Glisse un objet vers « jeter » pour le laisser par terre · Tab / Échap : fermer',
     };
     // Le titre du sac suit les quantités : on le recalcule à chaque redessin
     Object.defineProperty(options, 'titreSac', { get: () => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax}`; } });

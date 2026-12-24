@@ -56,7 +56,7 @@ export function createHud(game) {
     'border-radius:50%;border:2px solid rgba(255,255,255,0.7);box-shadow:0 0 6px #000;';
   racine.append(radar);
   const texteRepere = document.createElement('div'); // « Repère 2 : 143 m » sous la mini-carte
-  texteRepere.style.cssText = 'position:absolute;right:16px;top:' + (RADAR_TAILLE + 22) + 'px;width:' + RADAR_TAILLE + 'px;text-align:center;font-size:14px;color:#ffd34d;display:none;';
+  texteRepere.style.cssText = 'position:absolute;right:16px;top:' + (RADAR_TAILLE + 22) + 'px;width:' + RADAR_TAILLE + 'px;text-align:center;font-size:14px;color:#5aa8ff;text-shadow:0 1px 3px #000;display:none;';
   racine.append(texteRepere);
   let dernierTexteRepere = null;
   const ctxRadar = radar.getContext ? radar.getContext('2d') : null; // absent hors navigateur (tests)
@@ -101,7 +101,7 @@ export function createHud(game) {
     }
     ctx.restore();
     // Repères posés sur la grande carte : un losange jaune ; s'il est trop loin, collé au bord du radar dans sa direction
-    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#2f8cff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     for (const rep of carte.reperes) {
       const dx = rep.x - r.x, dz = rep.z - r.z;
       let px = c + echelle * (cos * dx - sin * dz), py = c + echelle * (sin * dx + cos * dz);
@@ -279,7 +279,7 @@ export function createHud(game) {
         if (radar.style.display !== (cache ? 'none' : 'block')) radar.style.display = cache ? 'none' : 'block';
         if (!cache) dessinerRadar(etat.radar);
         const proche = carte.plusProche(etat.radar.x, etat.radar.z);
-        const texte = proche && !cache ? 'Repère ' + proche.numero + ' : ' + Math.round(proche.distance) + ' m' : '';
+        const texte = proche && !cache ? 'Repère : ' + Math.round(proche.distance) + ' m' : '';
         if (texte !== dernierTexteRepere) {
           dernierTexteRepere = texte;
           texteRepere.textContent = texte;

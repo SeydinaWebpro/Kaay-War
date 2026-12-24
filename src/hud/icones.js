@@ -19,6 +19,15 @@ export function chargerImagesFournies(base = './icones/') {
   return chargement;
 }
 
+// Photographe 3D branché par l'inventaire : { obtenir(id, quand), enCache(id) } et la table nom d'arme -> id du modèle
+let photographe = null;
+let modelesParNom = {};
+export function brancherRendu3D(rendu, definitions) {
+  photographe = rendu;
+  modelesParNom = {};
+  for (const d of definitions ?? []) if (d.modeleId) modelesParNom[cle(d.nom)] = d.modeleId;
+}
+
 const ACIER = '#cfd6de', ACIER2 = '#8d98a5', CONTOUR = '#1b2128';
 
 function forme(ctx, points, remplissage = ACIER) {
@@ -72,6 +81,23 @@ export function creerIcone(type, nom, taille = 72) {
     img.alt = nom ?? nomCle;
     return img;
   }
+  const idModele = type === 'arme' ? modelesParNom[nomCle] : null;
+  if (photographe && idModele) {
+    const url = photographe.enCache(idModele);
+    const style = `width:${taille}px;height:${taille}px;object-fit:contain;`;
+    if (url) { const img = document.createElement('img'); img.src = url; img.style.cssText = style; img.alt = nom ?? nomCle; return img; }
+    // Pas encore photographiée : on montre le dessin, puis il est remplacé par la vraie image dès qu'elle est prête
+    const provisoire = dessinCode(type, nom, taille);
+    photographe.obtenir(idModele, (u) => {
+      const img = document.createElement('img'); img.src = u; img.style.cssText = style; img.alt = nom ?? nomCle;
+      provisoire.replaceWith(img);
+    });
+    return provisoire;
+  }
+  return dessinCode(type, nom, taille);
+}
+
+function dessinCode(type, nom, taille) {
   const c = document.createElement('canvas');
   c.width = c.height = 100;
   c.style.cssText = `width:${taille}px;height:${taille}px;`;
