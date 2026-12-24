@@ -1,69 +1,116 @@
 // Le monde (Claude B). Voir CONTRACT.md : createWorld(game) renvoie colliders, spawnPoints, update.
 // En plus du contrat : resolveMove et groundHeightAt, que le joueur (A) peut appeler pour ne pas traverser les murs.
-// Il n'y a plus qu'une seule carte : la Grande Île (island.js), dont la ville (city.js) est le centre.
+//
+// NOUVEAU (cartes) : plusieurs cartes, une seule chargée à la fois.
+//   world.carte            description de la carte courante (id, nom, demiTaille, modes, apparitions, zonesButin, zonePrincipale, ...)
+//   world.demiTaille       moitié de la taille de la carte, en mètres
+//   world.chargerCarte(id) Promise : retire la carte courante et construit la nouvelle (les tableaux colliders / spawnPoints sont
+//                          VIDÉS PUIS REMPLIS SUR PLACE : ceux qui gardent une référence les voient changer). Émet game.events 'carte:chargee'.
+//   world.cartes           liste { id, nom, description, modes, demiTaille } de toutes les cartes ; window.CARTES = ids
+//   world.hauteurSol(x, z) hauteur du terrain (0 sur les cartes plates). Sur Île Verte il y a des COLLINES : les bots doivent
+//                          appeler groundHeightAt / hauteurSol et ne plus marcher à y = 0.
+//   world.avion / world.largages : seulement sur les cartes Battle Royale (sinon null).
 import * as THREE from 'three';
 import { createCollision } from './collision.js';
-import { createIsland, ILE_DEMI_TAILLE } from './island.js';
-import { createAvion } from './avion.js';
-import { createLargages } from './largages.js';
 import { loadMioraCharacter } from './characters/miora.js';
+import { creerContexte, retirerGroupe } from './maps/outils.js';
+import { CARTES_INFOS, CARTES_IDS, importerCarte } from './maps/registre.js';
+import * as ileGrande from './maps/ile-grande.js'; // la carte par défaut, chargée d'avance (le contrat veut un monde prêt dès createWorld)
 
-const PERSONNAGE_DEMO = true; // un personnage animé qui tourne en rond près du départ, pour vérifier le chargement
+const PERSONNAGE_DEMO = true; // un personnage animé qui tourne en rond près du départ (seulement sur la Grande Île)
+const CARTE_PAR_DEFAUT = 'ile';
 
 export function createWorld(game) {
-  const colliders = []; // THREE.Box3 : arrêtent les balles et la vue des bots
-  const collision = createCollision();
+  // Ces objets gardent la même identité pendant toute la partie : on les modifie sur place quand la carte change.
+  const colliders = [];
+  const spawnPoints = [];
+  let collision = createCollision();
+  let courante = null;      // { id, module, resultat, ctx }
+  let hauteurTerrain = null;
+  let chargement = null;
 
-  const ile = createIsland(game, colliders, collision);
-  const avion = createAvion(game, ILE_DEMI_TAILLE); // l'avion de largage de la bataille royale (voir avion.js)
-  const largages = createLargages(game, avion, colliders, collision); // caisses larguées par l'avion, fumigène rouge (voir largages.js)
-  const spawnPoints = ile.spawnPoints; // le premier est celui du joueur (centre de la ville), les autres sont répartis sur l'île
+  const monde = {
+    colliders, spawnPoints, cartes: CARTES_INFOS, demiTaille: 190, carte: null, avion: null, largages: null,
+    resolveMove: (position, radius, footY = 0) => {
+      collision.resolveMove(position, radius, footY);
+      if (hauteurTerrain) repousserEauProfonde(position);
+    },
+    groundHeightAt: (x, z, footY = 0) => {
+      const sol = hauteurTerrain ? hauteurTerrain(x, z) : 0;
+      const plancher = collision.groundHeightAt(x, z, Math.max(footY, sol));   // 0 = « pas de plancher » : alors c'est le terrain qui compte
+      return plancher > 0 ? Math.max(sol, plancher) : sol;
+    },
+    hauteurSol: (x, z) => (hauteurTerrain ? hauteurTerrain(x, z) : 0),
+    update(dt) {
+      if (!courante) return;
+      courante.resultat.update?.(dt);
+      if (demo) animerDemo(dt);
+    },
+    chargerCarte,
+  };
+  if (typeof window !== 'undefined') window.CARTES = CARTES_IDS;
 
-  // Personnage de démonstration : il marche en cercle (rayon 3 m) autour du point (5, 0, 5)
-  let demo = null;
-  let angle = 0;
-  if (PERSONNAGE_DEMO) {
-    loadMioraCharacter()
-      .then((character) => {
-        demo = character;
-        game.scene.add(character.root);
-      })
-      .catch((error) => console.info('Personnage de démonstration absent (le jeu continue sans) :', error.message));
+  // --- personnage de démonstration (Grande Île seulement) ---
+  let demo = null, angle = 0;
+  function animerDemo(dt) {
+    const speed = 1.6;
+    angle += (speed / 3) * dt;
+    demo.root.position.set(5 + Math.cos(angle) * 3, 0, 5 + Math.sin(angle) * 3);
+    demo.root.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle));
+    demo.animator.update(dt, { speed, airborne: false, crouch: 0 });
   }
 
-  return {
-    colliders,
-    spawnPoints,
-    largages, // largages.demarrer(), caisseProche(x, z), ouvrir(caisse), positions() (voir src/world/largages.js)
-    avion, // avion.lancer({ duree }), avion.position, avion.enVol... (voir src/world/avion.js)
-    // Pour la grande carte de A (touche M) : noms et centres des zones, et le lac (voir CONTRACT.md)
-    carte: {
-      zones: [
-        { nom: 'Ville', x: 0, z: 0 },
-        { nom: 'Forêt et camp', x: 0, z: -150 },
-        { nom: 'Rochers', x: 142, z: -142 },
-        { nom: 'Port', x: 155, z: 0 },
-        { nom: 'Dépôt de pétrole', x: 149, z: 159 },
-        { nom: 'Base militaire', x: 0, z: 158 },
-        { nom: 'Ferme et village', x: -145, z: 50 },
-      ],
-      lac: { x: 0, z: 0, rayon: 0 }, // plus de lac : une rivière traverse l'île (liste de points ci-dessous)
-      riviere: ile.riviere,        // [{ x, z, largeur }] d'ouest en est, à tracer en bleu sur la carte
-    },
-    // Repousse la position { x, z } hors des obstacles (modifiée sur place). radius : épaisseur du joueur. footY : hauteur des pieds.
-    resolveMove: (position, radius, footY = 0) => collision.resolveMove(position, radius, footY),
-    // Hauteur du sol à (x, z) : 0, ou un plancher / une marche si les pieds sont assez haut.
-    groundHeightAt: (x, z, footY = 0) => collision.groundHeightAt(x, z, footY),
-    update(dt) {
-      ile.update(dt); // ciel, ombres, objets lointains
-      avion.update(dt);
-      largages.update(dt);
-      if (!demo) return;
-      const speed = 1.6; // m/s, vitesse de marche
-      angle += (speed / 3) * dt;
-      demo.root.position.set(5 + Math.cos(angle) * 3, 0, 5 + Math.sin(angle) * 3);
-      demo.root.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle)); // regarde dans le sens de la marche
-      demo.animator.update(dt, { speed, airborne: false, crouch: 0 });
-    },
-  };
+  // En mer, au-delà de la plage : le terrain descend trop bas, on ne peut pas aller plus loin (on est repoussé vers la terre).
+  const EAU_PROFONDE = -1.8;
+  function repousserEauProfonde(p) {
+    for (let i = 0; i < 12 && hauteurTerrain(p.x, p.z) < EAU_PROFONDE; i++) {
+      const e = 0.5, h = hauteurTerrain(p.x, p.z);
+      const gx = hauteurTerrain(p.x + e, p.z) - hauteurTerrain(p.x - e, p.z), gz = hauteurTerrain(p.x, p.z + e) - hauteurTerrain(p.x, p.z - e), n = Math.hypot(gx, gz) || 1;
+      p.x += (gx / n) * 0.6; p.z += (gz / n) * 0.6;
+    }
+  }
+
+  function vider() {
+    if (!courante) return;
+    courante.resultat.dispose?.();
+    retirerGroupe(game, courante.ctx.groupe);
+    if (demo) { demo.root.parent?.remove(demo.root); demo = null; }
+    colliders.length = 0; spawnPoints.length = 0;
+    collision = createCollision(); hauteurTerrain = null;
+    monde.avion = null; monde.largages = null;
+    courante = null;
+  }
+
+  function monter(id, module) {
+    const ctx = { game, THREE, ...creerContexte(game), colliders, collision };
+    ctx.definirTerrain = (f) => { hauteurTerrain = f; };
+    const resultat = module.construire(ctx);
+    spawnPoints.push(...resultat.spawnPoints);
+    courante = { id, module, resultat, ctx };
+    monde.carte = resultat.carte;
+    monde.demiTaille = resultat.carte.demiTaille;
+    monde.avion = resultat.avion ?? null;
+    monde.largages = resultat.largages ?? null;
+    if (id === 'ile' && PERSONNAGE_DEMO) {
+      loadMioraCharacter().then((c) => { if (courante && courante.id === 'ile') { demo = c; ctx.scene.add(c.root); } })
+        .catch((e) => console.info('Personnage de démonstration absent (le jeu continue sans) :', e.message));
+    }
+    game.events?.emit?.('carte:chargee', { id, carte: monde.carte });
+  }
+
+  function chargerCarte(id) {
+    if (!CARTES_IDS.includes(id)) return Promise.reject(new Error(`Carte inconnue : ${id}`));
+    if (courante && courante.id === id) return Promise.resolve(monde.carte);
+    const suite = (chargement ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const module = await importerCarte(id);     // on charge d'abord le fichier : si ça échoue, la carte courante reste en place
+      vider();
+      monter(id, module);
+      return monde.carte;
+    });
+    chargement = suite;
+    return suite;
+  }
+
+  monter(CARTE_PAR_DEFAUT, ileGrande); // construite tout de suite : colliders et spawnPoints prêts dès createWorld
+  return monde;
 }

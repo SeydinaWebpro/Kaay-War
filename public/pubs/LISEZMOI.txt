@@ -1,0 +1,4 @@
+Mets ici tes affiches de publicite pour les panneaux de la carte.
+Noms : pub_1.jpg, pub_2.jpg ... pub_8.jpg (JPG ou PNG renomme en .jpg, format paysage 2:1 conseille, ex. 1600x800).
+Chaque panneau affiche l'image qui porte son numero. Sans image, le panneau est blanc avec un texte d'aide.
+Ce dossier est publie avec le jeu (contrairement a public/models/private).

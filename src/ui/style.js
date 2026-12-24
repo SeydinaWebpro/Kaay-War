@@ -204,6 +204,55 @@ export const CSS = `
 .kw-legende { margin-top: 8px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kw-discret); }
 .kw-legende::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--kw-turquoise); box-shadow: 0 0 8px var(--kw-turquoise); }
 
+/* Le choix du match : une ligne sous « Jouer », puis une liste ; l'icône d'équipe est faite de petites personnes dessinées en CSS */
+.kw-mode-ligne {
+  display: flex; align-items: center; gap: 16px; width: 100%; margin: 0; padding: 14px 18px; cursor: pointer; text-align: left;
+  font-family: var(--kw-police); color: var(--kw-texte); border: 0; border-radius: 18px;
+  background: var(--kw-verre); backdrop-filter: blur(14px); box-shadow: var(--kw-ombre);
+  transition: background 0.2s, transform 0.15s;
+}
+.kw-mode-ligne:hover { transform: translateY(-1px); background: linear-gradient(135deg, rgba(75, 92, 99, 0.7), rgba(28, 35, 40, 0.55)); }
+.kw-mode-ligne:active { transform: translateY(1px); }
+.kw-mode-ligne:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 3px; }
+.kw-mode-textes { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.kw-mode-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--kw-sable); }
+.kw-mode-nom {
+  display: flex; align-items: center; gap: 10px; font-family: var(--kw-police-titre); font-weight: 700; font-size: 21px;
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.kw-mode-desc { font-size: 12.5px; line-height: 1.4; color: #CFD9DB; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kw-mode-fleche { flex: none; font-size: 28px; line-height: 1; color: var(--kw-turquoise); }
+.kw-bientot {
+  padding: 2px 9px; border-radius: 99px; font-family: var(--kw-police); font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
+  color: var(--kw-sable); background: rgba(182, 163, 106, 0.16);
+}
+.kw-titre-compact { font-size: 20px; margin: 0 0 4px; }
+.kw-modes { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }
+.kw-groupe-titre { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--kw-sable); }
+.kw-cartes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 2px; }
+.kw-carte-choix .kw-bientot { padding: 1px 7px; font-size: 9px; }
+.kw-carte-choix {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; padding: 9px 11px; cursor: pointer; text-align: left;
+  font-family: var(--kw-police-titre); font-weight: 700; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--kw-texte); background: rgba(255, 255, 255, 0.04); border: 0; border-radius: 14px; transition: background 0.2s, box-shadow 0.2s;
+}
+.kw-carte-choix:hover { background: rgba(255, 255, 255, 0.08); }
+.kw-carte-choix:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: -3px; }
+.kw-carte-choix.kw-choisi { background: linear-gradient(135deg, rgba(53, 214, 200, 0.2), rgba(53, 214, 200, 0.04)); box-shadow: inset 3px 0 0 var(--kw-turquoise); }
+.kw-note { min-height: 1.3em; margin: 8px 0 0; font-size: 12.5px; color: var(--kw-sable); }
+.kw-mode-item { position: relative; border-radius: 16px; background: rgba(255, 255, 255, 0.04); transition: background 0.2s, box-shadow 0.2s; }
+.kw-mode-item:hover { background: rgba(255, 255, 255, 0.07); }
+.kw-mode-item.kw-choisi { background: linear-gradient(135deg, rgba(53, 214, 200, 0.2), rgba(53, 214, 200, 0.04)); box-shadow: inset 3px 0 0 var(--kw-turquoise), 0 0 26px rgba(53, 214, 200, 0.12); }
+.kw-mode-choix {
+  display: flex; flex-direction: column; gap: 5px; width: 100%; margin: 0; padding: 9px 16px; cursor: pointer; text-align: left;
+  font-family: var(--kw-police); color: var(--kw-texte); background: none; border: 0; border-radius: 16px;
+}
+.kw-mode-choix:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: -3px; }
+.kw-mode-choix .kw-mode-nom { font-size: 18px; flex-wrap: wrap; gap: 4px 10px; }
+.kw-mode-choix .kw-mode-desc { display: block; overflow: visible; }
+.kw-bouton-principal:disabled { background: var(--kw-verre); color: var(--kw-discret); box-shadow: none; }
+.kw-jouer:disabled::before { display: none; }
+
 /* Écran de victoire */
 .kw-victoire {
   background: radial-gradient(ellipse at center, rgba(14, 19, 22, 0.72) 0%, rgba(14, 19, 22, 0.94) 100%); backdrop-filter: blur(5px);
@@ -265,6 +314,7 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .kw-ecran, .kw-vue-lobby, .kw-colonne .kw-bouton-principal, .kw-lobby-toile { animation: none; }
   .kw-fond-image { transition: none; }
+  .kw-mode-ligne, .kw-mode-item, .kw-carte-choix { transition: none; }
   .kw-bouton, .kw-nav-lien, .kw-nav-lien::after, .kw-bandeau { transition: none; }
 }
 `;

@@ -20,7 +20,7 @@ const NB_FUMEE = 36;              // bouffées par caisse
 
 function tirer(rand) { return rand; }
 
-export function createLargages(game, avion, colliders, collision) {
+export function createLargages(game, avion, colliders, collision, hauteurSol = () => 0) { // hauteurSol(x, z) : altitude du terrain (collines)
   const scene = game.scene;
   const caisses = [];
   const options = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams('');
@@ -93,7 +93,7 @@ export function createLargages(game, avion, colliders, collision) {
         bouffees.push({ s, m, age: FUMEE_VIE + 1, vx: 0, vz: 0 });
       }
     }
-    const caisse = { x, z, y: HAUTEUR_LACHER, groupe, dome, cordes, posee: false, ouverte: false, contenu: genererContenu(rng), bouffees, emission: 0, depuisOuverture: 0, balancement: rng() * 6 };
+    const caisse = { x, z, sol: hauteurSol(x, z), y: HAUTEUR_LACHER, groupe, dome, cordes, posee: false, ouverte: false, contenu: genererContenu(rng), bouffees, emission: 0, depuisOuverture: 0, balancement: rng() * 6 };
     caisses.push(caisse);
     return caisse;
   }
@@ -131,13 +131,13 @@ export function createLargages(game, avion, colliders, collision) {
   }
 
   function poser(c) {
-    c.posee = true; c.y = CAISSE[1] / 2;
+    c.posee = true; c.y = c.sol + CAISSE[1] / 2;
     c.groupe.position.y = c.y;
     c.groupe.rotation.set(0, c.balancement, 0);
     c.groupe.remove(c.dome); c.groupe.remove(c.cordes); // le parachute tombe à côté (on l'enlève)
     const cx = c.x, cz = c.z, r = 1.5; // obstacle (la caisse est tournée : on prend un carré qui la contient)
-    colliders.push(new THREE.Box3(new THREE.Vector3(cx - r, 0, cz - r), new THREE.Vector3(cx + r, CAISSE[1], cz + r)));
-    collision.addBox(cx - r, cz - r, cx + r, cz + r, 0, CAISSE[1]);
+    colliders.push(new THREE.Box3(new THREE.Vector3(cx - r, c.sol, cz - r), new THREE.Vector3(cx + r, c.sol + CAISSE[1], cz + r)));
+    collision.addBox(cx - r, cz - r, cx + r, cz + r, c.sol, c.sol + CAISSE[1]);
   }
 
   function update(dt) {
@@ -160,10 +160,10 @@ export function createLargages(game, avion, colliders, collision) {
       if (!c.posee) {
         c.y -= VITESSE_CHUTE * dt;
         c.balancement += dt;
-        c.groupe.position.y = Math.max(CAISSE[1] / 2, c.y);
+        c.groupe.position.y = Math.max(c.sol + CAISSE[1] / 2, c.y);
         c.groupe.rotation.z = Math.sin(c.balancement * 1.3) * 0.06;
         c.groupe.rotation.x = Math.cos(c.balancement * 1.1) * 0.05;
-        if (c.y <= CAISSE[1] / 2) poser(c);
+        if (c.y <= c.sol + CAISSE[1] / 2) poser(c);
       }
       if (!c.ouverte || c.depuisOuverture < FUMEE_APRES_OUVERTURE) emettre(c, dt);
       if (c.ouverte) c.depuisOuverture += dt;

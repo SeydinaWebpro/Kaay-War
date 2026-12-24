@@ -351,33 +351,62 @@ export function createIsland(game, colliders, collision) {
     }
   }
   box(L - 7, 0, 14, 0.3, 150, 0x8c8c86, { y0: -0.1, collide: false }); // quai (14 m, sur la plage)
-  // hangars : bardage gris, base en briques, toit nervuré, grande porte (d'après la photo)
-  const murFace = (largeur, hauteur) => { const m = new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.8, metalness: 0.2 }); appliquerSol(m, 'hangar_mur.jpg', largeur, hauteur, 4); return m; };
-  const hangar = (cx, cz, W, D, rotY) => { // W : largeur (x), D : longueur (z), la porte est sur la face +z avant rotation
+  // hangars : bardage gris, base en briques, toit nervuré. On peut ENTRER : grande porte ouverte (8 m x 4,6 m) sur la face +z (avant rotation).
+  const murFace = (largeur, hauteur) => { const m = new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.8, metalness: 0.2, side: THREE.DoubleSide }); appliquerSol(m, 'hangar_mur.jpg', largeur, hauteur, 4); return m; };
+  const HW = 24, HD = 32; // taille des hangars (x, z)
+  const hangar = (cx, cz, W, D, rotY) => {
     const g = new THREE.Group();
-    const WH = 6, H = 3.2;
-    const murs = new THREE.Mesh(new THREE.BoxGeometry(W, WH, D), [murFace(D, WH), murFace(D, WH), murFace(W, D), murFace(W, D), murFace(W, WH), murFace(W, WH)]);
-    murs.position.y = WH / 2; shaded(murs); g.add(murs);
+    const WH = 6, H = 3.2, E = 0.4, PORTE = 8, PH = 4.6;
+    const sens = rotY === 0 ? 1 : -1;                       // rotation de 180 degrés : x et z inversés
+    const dur = (lx0, lz0, lx1, lz1, yMin, yMax) => {         // obstacle en repère local -> monde
+      const xa = cx + sens * lx0, xb = cx + sens * lx1, za = cz + sens * lz0, zb = cz + sens * lz1;
+      const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), z0 = Math.min(za, zb), z1 = Math.max(za, zb);
+      if (yMin <= 0) solid(x0, z0, x1, z1, yMax); else collision.addBox(x0, z0, x1, z1, yMin, yMax);
+    };
     const brique = new THREE.MeshStandardMaterial({ color: 0xa8664a, roughness: 0.95 }); appliquerSol(brique, 'sol_paves.jpg', 6, 1.5, 1.6);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.12, 1.5, D + 0.12), brique); base.position.y = 0.75; shaded(base); g.add(base);
-    const toitMat = new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.7, metalness: 0.3 });
+    const mur = (lx0, lz0, lx1, lz1) => {                     // un pan de mur plein de hauteur WH (+ base en briques)
+      const w = Math.abs(lx1 - lx0), d = Math.abs(lz1 - lz0), mx = (lx0 + lx1) / 2, mz = (lz0 + lz1) / 2;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, WH, d), murFace(Math.max(w, d), WH));
+      m.position.set(mx, WH / 2, mz); shaded(m); g.add(m);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 1.5, d + 0.12), brique); base.position.set(mx, 0.75, mz); shaded(base); g.add(base);
+      dur(lx0, lz0, lx1, lz1, 0, WH);
+    };
+    mur(-W / 2, -D / 2, W / 2, -D / 2 + E);                    // fond
+    mur(-W / 2, -D / 2, -W / 2 + E, D / 2);                    // côté gauche
+    mur(W / 2 - E, -D / 2, W / 2, D / 2);                      // côté droit
+    mur(-W / 2, D / 2 - E, -PORTE / 2, D / 2);                 // façade, à gauche de la porte
+    mur(PORTE / 2, D / 2 - E, W / 2, D / 2);                   // façade, à droite de la porte
+    const lin = new THREE.Mesh(new THREE.BoxGeometry(PORTE, WH - PH, E), murFace(PORTE, WH - PH));   // linteau au-dessus de la porte
+    lin.position.set(0, PH + (WH - PH) / 2, D / 2 - E / 2); shaded(lin); g.add(lin);
+    dur(-PORTE / 2, D / 2 - E, PORTE / 2, D / 2, PH, WH);
+    // portes coulissantes ouvertes : deux vantaux repoussés contre la façade
+    const porteMat = new THREE.MeshStandardMaterial({ color: 0x7a8590, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide });
+    chargerImage('hangar_porte.jpg').then((t) => { porteMat.map = t; porteMat.color.set(0xffffff); porteMat.needsUpdate = true; }).catch(() => {});
+    for (const sg of [-1, 1]) {
+      const v = new THREE.Mesh(new THREE.PlaneGeometry(PORTE / 2, PH), porteMat);
+      v.position.set(sg * (PORTE / 2 + PORTE / 4), PH / 2, D / 2 + 0.08); g.add(v);
+    }
+    // sol en béton à l'intérieur
+    const sol = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * E, D - 2 * E), mat(0x8c8c86));
+    sol.rotation.x = -Math.PI / 2; sol.position.y = 0.02; sol.receiveShadow = true; g.add(sol);
+    // toit nervuré (prisme triangulaire, faîte le long de z)
+    const toitMat = new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.7, metalness: 0.3, side: THREE.DoubleSide });
     chargerImage('hangar_toit.jpg').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, (D + 1) / 4.2); toitMat.map = t; toitMat.color.set(0xffffff); toitMat.needsUpdate = true; }).catch(() => {});
     const toit = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3), [toitMat, murFace(W, H), murFace(W, H)]);
-    toit.rotation.x = -Math.PI / 2;                       // prisme triangulaire, faîte le long de z
+    toit.rotation.x = -Math.PI / 2;
     toit.scale.set((W + 1.2) / Math.sqrt(3), D + 1.2, H / 1.5);
     toit.position.y = WH + H / 3; shaded(toit); g.add(toit);
-    const porteMat = new THREE.MeshStandardMaterial({ color: 0x7a8590, roughness: 0.6, metalness: 0.4 });
-    chargerImage('hangar_porte.jpg').then((t) => { porteMat.map = t; porteMat.color.set(0xffffff); porteMat.needsUpdate = true; }).catch(() => {});
-    const porte = new THREE.Mesh(new THREE.PlaneGeometry(5, 4.6), porteMat);
-    porte.position.set(W / 4, 2.3, D / 2 + 0.1); g.add(porte);
     g.position.set(cx, 0, cz); g.rotation.y = rotY;
     scene.add(g);
-    const demiX = (rotY % Math.PI === 0 ? W : D) / 2, demiZ = (rotY % Math.PI === 0 ? D : W) / 2;
-    solid(cx - demiX, cz - demiZ, cx + demiX, cz + demiZ, WH + H);
+    // l'intérieur : caisses et palettes (obstacles et couvertures), rayonnages au fond
+    const caisseInt = (lx, lz, w, h, d, c) => { const m = shaded(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c))); m.position.set(lx, h / 2, lz); g.add(m); dur(lx - w / 2, lz - d / 2, lx + w / 2, lz + d / 2, 0, h); plancher(cx + sens * (lx - w / 2), cz + sens * (lz - d / 2), cx + sens * (lx + w / 2), cz + sens * (lz + d / 2), h); };
+    caisseInt(-7, -8, 2.2, 1.4, 2.2, 0x7a5a32); caisseInt(-7, -4.8, 2.2, 1.0, 2.2, 0x7a5a32); caisseInt(6, -9, 3.2, 1.2, 1.6, 0x4f5a3a);
+    caisseInt(8, 2, 1.6, 1.6, 1.6, 0x6a4a2a); caisseInt(-8, 7, 1.8, 1.2, 1.8, 0x5a5a60); caisseInt(2, -2, 2.4, 2.0, 1.4, 0x3f5a6a);
+    for (const lx of [-9, -3, 3, 9]) caisseInt(lx, -D / 2 + 1.1, 2.6, 3.0, 1.0, 0x6a6e74);   // rayonnages au fond
   };
-  hangar(98, -50, 20, 28, 0); hangar(98, 50, 20, 28, Math.PI);
-  for (const px of [91, 94.5]) poserAffiche(px, 2.6, -50 + 14 + 0.12, 0, 2.6);             // portraits sur la façade du hangar nord
-  for (const px of [101.5, 105]) poserAffiche(px, 2.6, 50 - 14 - 0.12, Math.PI, 2.6);      // et du hangar sud
+  hangar(98, -50, HW, HD, 0); hangar(98, 50, HW, HD, Math.PI);
+  for (const px of [88.5, 92]) poserAffiche(px, 2.6, -50 + HD / 2 + 0.05, 0, 2.6);         // portraits sur la façade du hangar nord (à gauche de la porte)
+  for (const px of [107.5, 104]) poserAffiche(px, 2.6, 50 - HD / 2 - 0.05, Math.PI, 2.6);  // et du hangar sud
   Promise.all(AFFICHES.map((n) => chargerImage(n))).then((textures) => {
     textures.forEach((t, k) => { afficheMats[k] = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); });
     for (const [k, x, y, z, rotY, hauteur] of affiches) {
@@ -391,13 +420,42 @@ export function createIsland(game, colliders, collision) {
   model('peterbilt_truck', 132, -30, 0); model('citroen_t45_truck', 132, 36, 180);
   model('ship_support_mbk161', L + 14, -40, 90, { collide: false }); // navire amarré au quai, dans l'eau
 
+  // ---------- grillages en fer (clôtures autour de la base militaire et du dépôt de pétrole) ----------
+  const grillageMat = new THREE.MeshBasicMaterial({ color: 0x8a939c, transparent: true, alphaTest: 0.05, depthWrite: false, side: THREE.DoubleSide });
+  chargerImage('grillage.png').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; grillageMat.map = t; grillageMat.needsUpdate = true; }).catch(() => { grillageMat.color.set(0x666e76); grillageMat.opacity = 0.25; });
+  const grillagesGeo = [], postesCloture = [];
+  const CL_H = 2.6, CL_PAS = 3;
+  const cloture = (x0, z0, x1, z1, trous = []) => { // segment droit (axe x ou z) ; trous : [debut, fin] le long du segment (portails)
+    const surX = z0 === z1, len = Math.abs(surX ? x1 - x0 : z1 - z0), a0 = surX ? Math.min(x0, x1) : Math.min(z0, z1);
+    const dansTrou = (t) => trous.some(([d, f]) => t >= d && t <= f);
+    const panneaux = [], poteaux = [];
+    for (let t = 0; t < len - 0.01; t += CL_PAS) {
+      const t1 = Math.min(len, t + CL_PAS), tm = (t + t1) / 2;
+      const px = surX ? a0 + tm : x0, pz = surX ? z0 : a0 + tm;
+      if (dansTrou(tm)) continue;
+      if (blocked(px, pz, 0.4)) continue; // un obstacle (bâtiment, rocher, arbre) : pas de clôture ici
+      panneaux.push([a0 + t, a0 + t1]);
+    }
+    for (const [d, f] of panneaux) {
+      const w = f - d;
+      const cx = surX ? (d + f) / 2 : x0, cz = surX ? z0 : (d + f) / 2;
+      const g = new THREE.PlaneGeometry(w, CL_H); g.translate(0, CL_H / 2, 0);
+      if (!surX) g.rotateY(Math.PI / 2);
+      g.translate(cx, 0, cz);
+      const uv = g.attributes.uv; if (uv && uv.array) for (let i = 0; i < uv.count; i++) { uv.array[i * 2] *= w / 0.5; uv.array[i * 2 + 1] *= CL_H / 0.5; }
+      grillagesGeo.push(g);
+      poteaux.push([surX ? d : x0, surX ? z0 : d], [surX ? f : x0, surX ? z0 : f]);
+      if (surX) solid(d, z0 - 0.1, f, z0 + 0.1, CL_H); else solid(x0 - 0.1, d, x0 + 0.1, f, CL_H);
+    }
+    for (const p of poteaux) postesCloture.push(p);
+  };
   // ---------- zone SUD : la base militaire (x -60..60, z 132..184) ----------
   const FENCE = 0x6c6f72;
-  const BZ0 = 132, BZ1 = 184, BX = 60;
-  box(0, BZ1, BX * 2, 2.2, 0.4, FENCE); // clôture : fond, côtés, devant avec portail au centre (avenue)
-  box(-BX, (BZ0 + BZ1) / 2, 0.4, 2.2, BZ1 - BZ0, FENCE); box(BX, (BZ0 + BZ1) / 2, 0.4, 2.2, BZ1 - BZ0, FENCE);
-  box(-33, BZ0, 54, 2.2, 0.4, FENCE); box(33, BZ0, 54, 2.2, 0.4, FENCE); // portail : 12 m libres au centre (l'avenue)
-  for (const [tx, tz] of [[-BX + 2, BZ0 + 2], [BX - 2, BZ0 + 2], [-BX + 2, BZ1 - 2], [BX - 2, BZ1 - 2]]) { // miradors
+  const FB_Z0 = 132, FB_Z1 = 184, BX = 60;
+  // clôture en grillage : fond, côtés, devant avec portail de 12 m au centre (l'avenue)
+  cloture(-BX, FB_Z1, BX, FB_Z1); cloture(-BX, FB_Z0, -BX, FB_Z1); cloture(BX, FB_Z0, BX, FB_Z1);
+  cloture(-BX, FB_Z0, BX, FB_Z0, [[BX - 6, BX + 6]]);
+  for (const [tx, tz] of [[-BX + 2, FB_Z0 + 2], [BX - 2, FB_Z0 + 2], [-BX + 2, FB_Z1 - 2], [BX - 2, FB_Z1 - 2]]) { // miradors
     box(tx, tz, 3, 7, 3, 0x5a5f55);
     box(tx, tz, 5, 0.4, 5, 0x3d4238, { y0: 7, collide: false });
     box(tx, tz, 3.6, 2, 3.6, 0x4a5043, { y0: 7.4, collide: false });
@@ -503,6 +561,65 @@ export function createIsland(game, colliders, collision) {
     model('ship_support_mbk161', -L - 55, -70, 0, { collide: false, distance: 0 });
     model('ship_support_mbk161', 40, L + 70, 90, { collide: false, distance: 0 });
   }
+
+  // dépôt de pétrole (sud-est)
+  const FD_X0 = 131, FD_X1 = 178, FD_Z0 = 136, FD_Z1 = 180;
+  cloture(FD_X0, FD_Z0, FD_X1, FD_Z0, [[14, 22]]);                               // nord : portail
+  cloture(FD_X0, FD_Z1, FD_X1, FD_Z1);
+  cloture(FD_X0, FD_Z0, FD_X0, FD_Z1, [[16, 24]]);                               // ouest : portail
+  cloture(FD_X1, FD_Z0, FD_X1, FD_Z1);
+  if (grillagesGeo.length) {
+    const gm = new THREE.Mesh(mergeGeometries(grillagesGeo), grillageMat); gm.renderOrder = 6; scene.add(gm);
+    const tuyau = new THREE.CylinderGeometry(0.06, 0.06, CL_H + 0.2, 6);
+    const poteauxMesh = new THREE.InstancedMesh(tuyau, mat(0x6f7881, { metalness: 0.5 }), postesCloture.length);
+    const o = new THREE.Object3D();
+    postesCloture.forEach(([x, z], i) => { o.position.set(x, (CL_H + 0.2) / 2, z); o.updateMatrix(); poteauxMesh.setMatrixAt(i, o.matrix); });
+    poteauxMesh.castShadow = true; scene.add(poteauxMesh);
+  }
+
+  // ---------- panneaux publicitaires : dépose tes images dans public/pubs/pub_1.jpg ... pub_8.jpg ----------
+  const PUB_L = 10, PUB_H = 5;
+  const pubFond = () => { // panneau vide : blanc avec un texte d'aide
+    if (typeof document === 'undefined') return null;
+    try {
+      const c = document.createElement('canvas'); c.width = 800; c.height = 400;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 800, 400);
+      g.fillStyle = '#9a9a96'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center';
+      g.fillText('PUBLICITÉ', 400, 180); g.font = '28px sans-serif'; g.fillText('mets ton image dans public/pubs/', 400, 240);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    } catch (e) { return null; }
+  };
+  const panneauPub = (numero, x, z, rotY) => {
+    if (blocked(x, z, 4) || surRiviere(x, z, 6)) { console.warn('[pub] emplacement refusé', x, z); return false; }
+    const g = new THREE.Group();
+    const acier = mat(0x7c828a, { metalness: 0.5, roughness: 0.6 });
+    for (const sx of [-3.2, 3.2]) { const p = shaded(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, PUB_H + 0.6, 10), acier)); p.position.set(sx, (PUB_H + 0.6) / 2, 0); g.add(p); }
+    const cadre = shaded(new THREE.Mesh(new THREE.BoxGeometry(PUB_L + 0.5, PUB_H + 0.5, 0.5), acier)); cadre.position.set(0, PUB_H + 0.6 + PUB_H / 2, 0); g.add(cadre);
+    const pass = shaded(new THREE.Mesh(new THREE.BoxGeometry(PUB_L + 0.5, 0.12, 1.1), acier)); pass.position.set(0, PUB_H + 0.55, 0.8); g.add(pass);
+    const fond = pubFond();
+    const mat2 = new THREE.MeshBasicMaterial({ color: fond ? 0xffffff : 0xf2f2ee, map: fond || null, side: THREE.FrontSide });
+    const faces = [];
+    for (const sg of [1, -1]) {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(PUB_L, PUB_H), mat2);
+      f.position.set(0, PUB_H + 0.6 + PUB_H / 2, sg * 0.27); if (sg < 0) f.rotation.y = Math.PI; g.add(f); faces.push(f);
+    }
+    for (const lx of [-3.5, 0, 3.5]) { // projecteurs
+      const bras = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.2), acier); bras.position.set(lx, PUB_H * 2 + 1.1, 0.7); g.add(bras);
+      const lampe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.3), mat(0xdddddd)); lampe.position.set(lx, PUB_H * 2 + 1.1, 1.3); g.add(lampe);
+    }
+    g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
+    // l'image de la pub : public/pubs/pub_N.jpg (si elle existe, elle remplace le fond blanc)
+    new THREE.TextureLoader().load('./pubs/pub_' + numero + '.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; mat2.map = t; mat2.color.set(0xffffff); mat2.needsUpdate = true; }, undefined, () => {});
+    const c = Math.cos(rotY), sn = Math.sin(rotY); // la boîte occupe l'emprise des deux poteaux
+    for (const sx of [-3.2, 3.2]) { const px = x + sx * c, pz = z - sx * sn; solid(px - 0.5, pz - 0.5, px + 0.5, pz + 0.5, PUB_H + 0.6); }
+    return true;
+  };
+  let numPub = 1;
+  for (const [x, z, r] of [
+    [14, -125, 0], [-14, -150, 0], [14, 100, 0], [-14, 85, 0],           // avenues nord et sud
+    [-110, -14, Math.PI / 2], [-150, 14, Math.PI / 2], [110, 14, Math.PI / 2], [160, -14, Math.PI / 2], // avenues ouest et est
+  ]) if (panneauPub(numPub, x, z, r)) numPub++;
 
   // ---------- coins : rochers (NE) et dépôt de pétrole (SE) ----------
   // vraies roches (photos découpées) : 2 plans croisés par roche, hauteur réelle 2.5 à 6 m, collision dans le coin NE

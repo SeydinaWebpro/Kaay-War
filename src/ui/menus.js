@@ -10,7 +10,8 @@
 //   game.pause() / game.resume() / game.paused   arrêtent et relancent tout le jeu
 //   game.player.lockPointer() / setSensibilite() / getSensibilite() / rejouer()
 // Ce qu'il lit chez B (en lecture seule) : game.world.colliders et game.world.spawnPoints[0] (pour dessiner le plan),
-// le nom de la carte dans world/cartes.js (s'il manque, le menu s'en passe), et, via lobby3d.js, le personnage et l'arme.
+// game.world.carte.id (la carte chargée, quand B l'aura fait ; sinon c'est la Grande Île), et, via lobby3d.js, le personnage et l'arme.
+// Les noms et descriptions des cartes et des modes sont dans choixMatch.js (PLAN_MAPS.md).
 //
 // Le déroulement :
 //   - Au chargement : le jeu est mis en pause et l'accueil s'affiche. Les vagues ne démarrent donc qu'après « Jouer ».
@@ -32,6 +33,7 @@
 import { injecterStyles } from './style.js';
 import { dessinerCarte } from './carte.js';
 import { creerLobby3D } from './lobby3d.js';
+import { MODES, CARTES_PREVUES, MODE_PAR_DEFAUT, CARTE_PAR_DEFAUT, idsCartesDisponibles, verifierChoix } from './choixMatch.js';
 import { REGLES } from '../modes/waves.js';
 
 // Le rappel des touches de l'écran d'accueil : [touche, ce qu'elle fait]
@@ -65,7 +67,18 @@ const TAILLE_PLAN = 168; // pixels du dessin du plan (affiché à 84 px : net su
 // game          : l'objet game du jeu (pause, resume, paused, player, world, events)
 // terminerPartie: fonction qui termine la partie en cours (le mode de jeu : mode.stop())
 // etatPartie    : fonction qui renvoie l'état du mode de jeu ({ resultat, totalVagues, ... }, voir getState() dans modes/waves.js)
-export function createMenus({ game, terminerPartie, etatPartie }) {
+// La photo de fond. Elle n'est PAS dans le dépôt (règle de l'administrateur : aucune image sous licence sur GitHub, voir
+// CONTACT_ADMIN.md). Si le fichier fond-accueil.jpg est posé à côté de ce module sur ton PC, Vite le trouve et donne son
+// adresse ; sinon (ou hors de Vite, comme dans les tests) il n'y a pas de photo et le dégradé reste.
+function chercherPhoto() {
+  try {
+    return Object.values(import.meta.glob('./fond-accueil.jpg', { query: '?url', import: 'default', eager: true }))[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = chercherPhoto() }) {
   injecterStyles();
   // Un élément : sa balise, ses classes (voir style.js), son style de position/affichage, son texte
   const element = (tag, classe, css, texte) => {
@@ -99,39 +112,24 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
     return v;
   };
 
-  // --- Le nom de la carte (B) : lu dans world/cartes.js s'il existe, sinon un nom générique ---
-  let carte = { nom: 'Carte principale', description: '' };
-  const textesNomCarte = []; // les éléments qui montrent le nom : mis à jour quand on le connaît
-  const texteDescription = element('p', '', '');
-  const montrerNomCarte = (e) => {
-    textesNomCarte.push(e);
-    e.textContent = carte.nom;
-    return e;
-  };
-  import('../world/cartes.js')
-    .then((m) => {
-      const premiere = m?.CARTES?.[0];
-      if (!premiere || typeof premiere.nom !== 'string') return;
-      carte = { nom: premiere.nom, description: typeof premiere.description === 'string' ? premiere.description : '' };
-      for (const e of textesNomCarte) e.textContent = carte.nom;
-      texteDescription.textContent = carte.description;
-    })
-    .catch(() => {}); // pas de fichier : tant pis, le nom générique reste
+  const texteDescription = element('p', '', ''); // la description de la carte choisie (remplie par rafraichirChoix)
 
   // --- Le fond : un dégradé (CSS), le décor 3D dedans, puis des voiles qui fondent le tout ---
   const fond = element('div', 'kw-fond', '');
   fond.setAttribute('aria-hidden', 'true');
-  // La photo du monument (fichier à côté de ce module) : elle apparaît en fondu quand elle est chargée ; si elle manque, le dégradé reste
-  const photo = element('div', 'kw-fond-photo', '');
-  const image = element('img', 'kw-fond-image', '');
-  image.alt = '';
-  image.addEventListener('load', () => { image.className = 'kw-fond-image kw-charge'; });
-  image.addEventListener('error', () => { photo.style.display = 'none'; });
-  image.src = new URL('./fond-accueil.jpg', import.meta.url).href;
-  const cadre = element('div', 'kw-fond-cadre', ''); // le cadre de la photo : la teinte doit couvrir la photo et rien d'autre
-  cadre.append(image, element('div', 'kw-fond-duo', ''));
-  photo.append(cadre);
-  fond.append(photo);
+  // La photo du monument (si elle est là, voir chercherPhoto) : elle apparaît en fondu quand elle est chargée ; sinon le dégradé reste
+  if (urlPhoto) {
+    const photo = element('div', 'kw-fond-photo', '');
+    const image = element('img', 'kw-fond-image', '');
+    image.alt = '';
+    image.addEventListener('load', () => { image.className = 'kw-fond-image kw-charge'; });
+    image.addEventListener('error', () => { photo.style.display = 'none'; });
+    image.src = urlPhoto;
+    const cadre = element('div', 'kw-fond-cadre', ''); // le cadre de la photo : la teinte doit couvrir la photo et rien d'autre
+    cadre.append(image, element('div', 'kw-fond-duo', ''));
+    photo.append(cadre);
+    fond.append(photo);
+  }
   let lobby = null;
   try {
     lobby = creerLobby3D({ conteneur: fond, game });
@@ -159,27 +157,10 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   }
   barre.append(marque, nav);
 
-  // --- Accueil : le mode et la carte (vraies informations), avec « Jouer » en dessous ---
+  // --- Accueil : la carte (vraies informations) ; « Jouer » et la ligne du match choisi sont en dessous ---
   const total = totalVagues();
   const botsDerniereVague = REGLES.botsVague1 + (total - 1) * REGLES.botsEnPlus;
   const accueil = creerVue('accueil', 'kw-vue-lobby');
-  const carteMode = element('div', 'kw-verre', '');
-  const chiffres = element('div', 'kw-chiffres', '');
-  for (const [valeur, legende] of [
-    [String(total), 'vagues'],
-    [String(botsDerniereVague), 'bots à la fin'],
-    [String(REGLES.pointsParBot), 'points par bot'],
-  ]) {
-    const c = element('div', 'kw-chiffre', '');
-    c.append(element('b', '', '', valeur), element('span', '', '', legende));
-    chiffres.append(c);
-  }
-  carteMode.append(
-    element('div', 'kw-kicker', '', 'Mode de jeu • Solo'),
-    element('h1', 'kw-verre-titre', '', 'Vagues de bots'),
-    element('p', '', '', `Seul contre des bots de plus en plus nombreux. Survis à ${total} vagues pour gagner ; si tu meurs, la partie est perdue.`),
-    chiffres,
-  );
   const carteCarte = element('div', 'kw-verre kw-carte-ligne', '');
   const toilePlan = element('canvas', 'kw-carte-toile', '');
   toilePlan.width = TAILLE_PLAN;
@@ -187,14 +168,11 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   toilePlan.setAttribute('role', 'img');
   toilePlan.setAttribute('aria-label', 'Plan de la carte vu du dessus');
   const texteCarte = element('div', '', '');
-  texteCarte.append(
-    element('div', 'kw-kicker', '', 'Carte'),
-    montrerNomCarte(element('h2', 'kw-verre-titre', '')),
-    texteDescription,
-    element('div', 'kw-legende', '', 'Ton point de départ'),
-  );
+  const nomCarteEl = element('h2', 'kw-verre-titre', '');
+  const legendeCarte = element('div', 'kw-legende', '', 'Ton point de départ');
+  texteCarte.append(element('div', 'kw-kicker', '', 'Carte'), nomCarteEl, texteDescription, legendeCarte);
   carteCarte.append(toilePlan, texteCarte);
-  accueil.append(carteMode, carteCarte);
+  accueil.append(carteCarte);
 
   // --- Commandes : le rappel des touches ---
   const commandes = creerVue('commandes', 'kw-vue-lobby');
@@ -242,15 +220,113 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   };
   const reglages = creerReglages('reglages', 'kw-vue-lobby', 'lobby');
 
+  // --- Le choix du match : le mode et la carte. Une ligne sous « Jouer » les résume ; un clic dessus ouvre la liste ---
+  let modeId = MODE_PAR_DEFAUT;
+  const idChargee = [...idsCartesDisponibles(game)][0]; // la carte du monde chargé : c'est elle qu'on propose d'abord
+  let carteId = CARTES_PREVUES.some((c) => c.id === idChargee) ? idChargee : CARTE_PAR_DEFAUT;
+  const modeActuel = () => MODES.find((m) => m.id === modeId);
+  const carteActuelle = () => CARTES_PREVUES.find((c) => c.id === carteId);
+  const descriptionDe = (m) => m.description ?? `Seul contre des bots de plus en plus nombreux : ${total} vagues, jusqu’à ${botsDerniereVague} bots, ${REGLES.pointsParBot} points par bot.`;
+  const verdict = () => verifierChoix({ mode: modeActuel(), carte: carteActuelle(), disponibles: idsCartesDisponibles(game) });
+  const groupe = (titre, classe) => {
+    const g = element('div', classe, '');
+    g.setAttribute('role', 'radiogroup');
+    g.setAttribute('aria-label', titre);
+    return g;
+  };
+
+  const modes = creerVue('modes', 'kw-vue-lobby');
+  const panneauModes = element('div', 'kw-verre', '');
+  const listeModes = groupe('Mode de jeu', 'kw-modes');
+  const listeCartes = groupe('Carte', 'kw-cartes');
+  const lignesModes = {}; // id -> { item, choix }
+  const lignesCartes = {}; // id -> { choix, etiquette }
+  for (const m of MODES) {
+    const item = element('div', 'kw-mode-item', '');
+    const choix = element('button', 'kw-mode-choix', '');
+    choix.setAttribute('role', 'radio');
+    const nom = element('span', 'kw-mode-nom', '', m.nom);
+    if (!m.disponible) nom.append(element('span', 'kw-bientot', '', 'Bientôt'));
+    choix.append(nom, element('span', 'kw-mode-desc', '', descriptionDe(m)));
+    choix.addEventListener('click', () => { modeId = m.id; rafraichirChoix(); });
+    item.append(choix);
+    listeModes.append(item);
+    lignesModes[m.id] = { item, choix };
+  }
+  for (const c of CARTES_PREVUES) {
+    const choix = element('button', 'kw-carte-choix', '');
+    choix.setAttribute('role', 'radio');
+    const etiquette = element('span', 'kw-bientot', '', 'Bientôt');
+    choix.append(element('span', 'kw-carte-nom', '', c.nom), etiquette);
+    choix.addEventListener('click', () => { carteId = c.id; rafraichirChoix(); });
+    listeCartes.append(choix);
+    lignesCartes[c.id] = { choix, etiquette };
+  }
+  const retourModes = element('button', 'kw-lien', '', '‹ Retour');
+  retourModes.addEventListener('click', () => afficher('accueil'));
+  const noteChoix = element('p', 'kw-note', ''); // pourquoi « Jouer » est éteint, le cas échéant
+  panneauModes.append(
+    element('h1', 'kw-verre-titre kw-titre-compact', '', 'Choisis ton match'),
+    element('div', 'kw-groupe-titre', '', 'Mode'),
+    listeModes,
+    element('div', 'kw-groupe-titre', '', 'Carte'),
+    listeCartes,
+    noteChoix,
+    retourModes,
+  );
+  modes.append(panneauModes);
+
+  // La ligne sous « Jouer » : la carte et le mode choisis (clic : la liste)
+  const ligneMode = element('button', 'kw-mode-ligne', '');
+  const ligneKicker = element('span', 'kw-mode-kicker', '');
+  const ligneNom = element('span', 'kw-mode-nom', '');
+  const ligneDesc = element('span', 'kw-mode-desc', '');
+  const ligneTextes = element('span', 'kw-mode-textes', '');
+  ligneTextes.append(ligneKicker, ligneNom, ligneDesc);
+  ligneMode.append(ligneTextes, element('span', 'kw-mode-fleche', '', '›'));
+  ligneMode.addEventListener('click', () => afficher('modes'));
+
+  // Remet tout ce qui montre le choix d'accord avec lui : la liste, la ligne, la carte de l'accueil, et « Jouer » (éteint si ce n'est pas jouable)
+  function rafraichirChoix() {
+    const mode = modeActuel();
+    const carte = carteActuelle();
+    const v = verdict();
+    const dispo = idsCartesDisponibles(game);
+    for (const m of MODES) {
+      const l = lignesModes[m.id];
+      l.item.className = m.id === modeId ? 'kw-mode-item kw-choisi' : 'kw-mode-item';
+      l.choix.setAttribute('aria-checked', String(m.id === modeId));
+    }
+    for (const c of CARTES_PREVUES) {
+      const l = lignesCartes[c.id];
+      l.choix.className = c.id === carteId ? 'kw-carte-choix kw-choisi' : 'kw-carte-choix';
+      l.choix.setAttribute('aria-checked', String(c.id === carteId));
+      l.etiquette.style.display = dispo.has(c.id) ? 'none' : '';
+    }
+    noteChoix.textContent = v.raison;
+    ligneKicker.textContent = carte.nom;
+    ligneNom.textContent = mode.nom;
+    ligneDesc.textContent = v.ok ? descriptionDe(mode) : v.raison;
+    ligneMode.setAttribute('aria-label', `${mode.nom}, ${carte.nom}. Changer de match`);
+    nomCarteEl.textContent = carte.nom;
+    texteDescription.textContent = carte.description;
+    const chargee = dispo.has(carte.id); // le plan se dessine d'après le monde chargé : seulement si c'est cette carte
+    toilePlan.style.display = chargee ? '' : 'none';
+    legendeCarte.style.display = chargee ? '' : 'none';
+    boutonJouer.disabled = !v.ok;
+    boutonJouer.textContent = v.bouton;
+  }
+
   // --- Le bouton « Jouer » et le pied de page de l'accueil ---
   const boutonJouer = bouton('Jouer', jouer, true, 'kw-jouer');
   principal.accueil = boutonJouer;
   principal.commandes = boutonJouer;
+  rafraichirChoix();
 
   const vuesLobby = element('div', 'kw-vues', '');
-  vuesLobby.append(accueil, commandes, reglages);
+  vuesLobby.append(accueil, modes, commandes, reglages);
   const colonne = element('div', 'kw-colonne', '');
-  colonne.append(vuesLobby, boutonJouer);
+  colonne.append(vuesLobby, boutonJouer, ligneMode);
   const corps = element('div', 'kw-corps', '');
   corps.append(element('div', 'kw-aide', '', 'Échap : pause pendant la partie'), colonne);
   const lobbyEl = element('div', 'kw-lobby', '');
@@ -273,7 +349,7 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   voile.append(fond, lobbyEl, zonePause);
   document.body.append(voile);
 
-  // La vue affichée : 'accueil', 'commandes', 'reglages', 'pause', ou 'aucune' (on joue)
+  // La vue affichée : 'accueil', 'modes' (choix du match), 'commandes', 'reglages', 'pause', ou 'aucune' (on joue)
   let vue = 'aucune';
   // La vue où mène « Retour » dans les réglages : 'accueil' ou 'pause'
   let retourReglages = 'pause';
@@ -294,7 +370,7 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
     if (nom === 'reglages' && (retour === 'accueil' || retour === 'pause')) retourReglages = retour;
     // Les réglages ouverts depuis la pause se montrent au centre, au-dessus du jeu ; sinon ils restent dans l'accueil
     const surPause = nom === 'pause' || (nom === 'reglages' && retourReglages === 'pause');
-    const surLobby = nom === 'accueil' || nom === 'commandes' || (nom === 'reglages' && !surPause);
+    const surLobby = nom === 'accueil' || nom === 'modes' || nom === 'commandes' || (nom === 'reglages' && !surPause);
     const vueAffichee = nom === 'reglages' && surPause ? 'reglages-pause' : nom;
     voile.className = `kw-ecran kw-menu ${surLobby ? 'kw-menu-lobby' : 'kw-menu-pause'}`;
     voile.style.display = nom === 'aucune' ? 'none' : '';
@@ -302,8 +378,11 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
     lobbyEl.style.display = surLobby ? '' : 'none';
     zonePause.style.display = surPause ? '' : 'none';
     for (const [id, v] of Object.entries(vues)) v.style.display = id === vueAffichee ? '' : 'none';
+    const sectionNav = nom === 'modes' ? 'accueil' : nom; // le choix du match fait partie de l'accueil
+    ligneMode.style.display = nom === 'modes' ? 'none' : ''; // la liste remplace la ligne
+    if (nom === 'modes') principal.modes = lignesModes[modeId].choix;
     for (const [id, lien] of Object.entries(navLiens)) {
-      if (surLobby && id === nom) lien.setAttribute('aria-current', 'page');
+      if (surLobby && id === sectionNav) lien.setAttribute('aria-current', 'page');
       else lien.removeAttribute('aria-current');
     }
     // Le décor 3D : seulement sur l'accueil (il masque la scène du jeu tant qu'il est là, et la rend ensuite)
@@ -326,6 +405,7 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   }
 
   function jouer() {
+    if (!verdict().ok) return; // un match pas encore fait : rien à lancer
     if (besoinNouvellePartie) {
       besoinNouvellePartie = false;
       game.player?.rejouer?.(); // le joueur réapparaît, game:reset : les bots disparaissent et les vagues repartent de zéro
@@ -371,7 +451,7 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
     if (vue === 'reglages') {
       e.preventDefault?.();
       afficher(retourReglages);
-    } else if (vue === 'commandes') {
+    } else if (vue === 'commandes' || vue === 'modes') {
       e.preventDefault?.();
       afficher('accueil');
     }
@@ -380,4 +460,7 @@ export function createMenus({ game, terminerPartie, etatPartie }) {
   // Au chargement : le jeu est en pause derrière l'écran d'accueil
   game.pause?.();
   afficher('accueil');
+
+  // Le mode et la carte choisis (pour les modes à venir)
+  return { choix: () => ({ mode: modeId, carte: carteId }) };
 }
