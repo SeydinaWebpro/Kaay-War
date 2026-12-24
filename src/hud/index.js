@@ -3,6 +3,7 @@
 import { createCarte } from './carte.js';
 import { createBarreArmes } from './barre-armes.js';
 import { createProgression } from './progression.js';
+import { createDegats } from './degats.js';
 import { preparerImages } from './icones.js';
 
 export function createHud(game) {
@@ -142,6 +143,7 @@ export function createHud(game) {
   racine.append(barreArmes.element);
   const progression = createProgression();
   racine.append(progression.element);
+  const degats = createDegats(game, racine);
 
   // --- Flash rouge sur les bords de l'écran quand le joueur est touché ---
   const flash = document.createElement('div');
@@ -240,6 +242,7 @@ export function createHud(game) {
     flashSoin, // petit flash vert quand on est soigné
     flashMunitions, // petit flash jaune quand on prend des munitions
     ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
+    chiffreDegats: (point, valeur, zone) => degats.afficher(point, valeur, zone), // chiffre qui sort de l'ennemi touché
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
@@ -285,6 +288,7 @@ export function createHud(game) {
         remplissageVie.style.width = Math.max(0, Math.min(100, etat.vie)) + '%';
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
+      degats.maj();
       barreArmes.maj(etat);
       progression.maj(etat.progression?.type ?? (etat.rechargement ? 'recharge' : null), etat.progression?.valeur ?? etat.progressionRecharge ?? 0);
       if (etat.invite !== undefined && etat.invite !== derniereInvite) {

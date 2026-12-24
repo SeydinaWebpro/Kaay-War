@@ -1,5 +1,6 @@
 // Armes (Claude A). Étape 13 : on porte 2 armes au maximum (touches 1 et 2) ; les autres se ramassent avec E.
 // Ramasser une arme remplace celle qu'on tient en main, qui tombe par terre avec ses munitions.
+import { zoneTouchee, pireZone, MULTIPLICATEUR } from './zones.js';
 import * as THREE from 'three';
 import { tirer } from './hitscan.js';
 import { ARMES_DEPART } from './definitions.js';
@@ -16,7 +17,8 @@ const VITESSE_VISEE = 10;   // vitesse de la transition normal <-> visée (1 / s
 const FOV_VISEE_DEFAUT = 55; // champ de vision en visée (plus petit = plus de zoom)
 const DISTANCE_LACHER = 1;  // l'arme lâchée tombe à 1 m devant le joueur
 
-// options.onHit(ennemi, estMort) est appelée à chaque ennemi touché (pour le marqueur de touche).
+// options.onHit(ennemi, estMort, { degats, zone, point }) est appelée à chaque ennemi touché (marqueur de touche, chiffre de dégâts).
+// zone = 'tete' (x2) | 'torse' | 'jambes' (x0,7) : voir zones.js.
 export function createWeapons(game, options = {}) {
   const canvas = game.renderer.domElement;
 
@@ -239,16 +241,21 @@ export function createWeapons(game, options = {}) {
       if (!impact) continue;
       marquerImpact(impact.point);
       if (impact.enemy) {
-        degatsParEnnemi.set(impact.enemy, (degatsParEnnemi.get(impact.enemy) ?? 0) + a.def.degats);
+        const zone = zoneTouchee(impact.point.y - (impact.enemy.object3D?.position?.y ?? 0));
+        const cumul = degatsParEnnemi.get(impact.enemy) ?? { total: 0, zone: null, point: impact.point };
+        cumul.total += a.def.degats * MULTIPLICATEUR[zone];
+        cumul.zone = pireZone(cumul.zone, zone);
+        cumul.point = impact.point;
+        degatsParEnnemi.set(impact.enemy, cumul);
       }
     }
     // Le cône s'ouvre à chaque tir (il se referme tout seul quand on arrête de tirer)
     if (a.def.dispersionParTir) {
       a.ouverture = Math.min(a.def.dispersionMax ?? Infinity, a.ouverture + a.def.dispersionParTir);
     }
-    for (const [ennemi, degats] of degatsParEnnemi) {
-      ennemi.takeDamage(degats, { source: 'player' });
-      options.onHit?.(ennemi, !ennemi.alive);
+    for (const [ennemi, { total, zone, point }] of degatsParEnnemi) {
+      ennemi.takeDamage(total, { source: 'player', zone });
+      options.onHit?.(ennemi, !ennemi.alive, { degats: total, zone, point });
     }
   }
 

@@ -27,7 +27,7 @@ export function createPlayer(game) {
     son,
     // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
     clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
-    onHit: (ennemi, estMort) => { hud.marqueurTouche(estMort); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
   });
 
   const butin = createButin(game, { son });
