@@ -6,10 +6,12 @@ import { createWorld } from './world/index.js';
 import { createPlayer } from './player/index.js';
 import { createEnemies } from './enemies/index.js';
 import { installerPause } from './core/pause.js';
+import { createQualite, niveauInitial, NIVEAUX } from './core/qualite.js';
 
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Qualité graphique : Basse par défaut (petit PC). Le lissage des bords se choisit à la création du moteur de rendu.
+const qualiteDepart = NIVEAUX[niveauInitial()];
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualiteDepart.antialias, powerPreference: 'high-performance' });
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87a7c4);
@@ -23,6 +25,7 @@ const game = { THREE, scene, camera, renderer, events, world: null, player: null
 if (import.meta.env.DEV) window.game = game;
 
 installerPause(game); // game.paused / game.pause() / game.resume() pour les menus
+createQualite(game, { antialiasInitial: qualiteDepart.antialias }); // F9 : change la qualité ; règle aussi la résolution
 game.world = createWorld(game);
 game.enemies = createEnemies(game);
 game.player = createPlayer(game);
