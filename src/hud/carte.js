@@ -81,8 +81,11 @@ export function createCarte(game) {
   const zones = () => monde().carte?.zones ?? ZONES_PAR_DEFAUT;
   const lac = () => monde().carte?.lac ?? LAC_PAR_DEFAUT;
 
-  // Limites de la carte : les murs invisibles de B entourent l'île, donc les boîtes du monde donnent sa taille.
+  // Limites de la carte. Si le monde donne sa taille (world.demiTaille, Cartes de B : 60 m à 190 m), on la prend telle quelle.
+  // Sinon : les murs invisibles de B entourent l'île, donc les boîtes du monde donnent sa taille.
   function calculerBornes() {
+    const demi = monde().demiTaille;
+    if (Number.isFinite(demi) && demi > 0) { bornes = { minX: -demi, maxX: demi, minZ: -demi, maxZ: demi }; return; }
     const boites = monde().colliders ?? [];
     let minX = -100, maxX = 100, minZ = -100, maxZ = 100;
     for (const b of boites) {

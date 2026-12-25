@@ -16,7 +16,9 @@ export function createDegats(game, racine, maintenant = () => (globalThis.perfor
 
   function projeter(point) { // point du monde -> pixels (ou null s'il est derrière nous)
     if (!V || !game.camera) return null;
-    const v = new V(point.x, point.y, point.z).project(game.camera);
+    const v = new V(point.x, point.y, point.z);
+    if (typeof v.project !== 'function') return null; // (repère simplifié des tests)
+    v.project(game.camera);
     if (v.z > 1) return null;
     const l = globalThis.innerWidth || 1280, h = globalThis.innerHeight || 720;
     return [(v.x * 0.5 + 0.5) * l, (-v.y * 0.5 + 0.5) * h];

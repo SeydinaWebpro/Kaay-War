@@ -1,5 +1,6 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
 import { createArmure } from './armure.js';
+import { createGrenades } from '../weapons/grenades.js';
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -35,6 +36,13 @@ export function createPlayer(game) {
 
   let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
   const armure = createArmure(); // gilet pare-balles
+  // Grenades (touche F) : parties du sac, elles rebondissent puis explosent (dégâts aux ennemis et à toi)
+  const grenades = createGrenades(game, {
+    son,
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    degatsJoueur: (n) => player.takeDamage(n),
+  });
+  let delaiGrenade = 0;
   const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
   const sac = createSac(game, {
@@ -70,9 +78,19 @@ export function createPlayer(game) {
     if (document.pointerLockElement !== game.renderer.domElement || player.dead || game.paused) return;
     if (e.code === 'Tab') { e.preventDefault?.(); menu.ouvrirSac(); }
     else if (e.code === 'KeyE') { if (butin.clavierPris(game.camera.position.x, game.camera.position.z)) menu.ouvrirProche(); }
+    else if (e.code === 'KeyF') lancerGrenade();
     else if (e.code === 'KeyH') sac.utiliserKit();
     else if (e.code === 'KeyG') sac.utiliserLot();
   });
+  const dirGrenade = new game.THREE.Vector3();
+  function lancerGrenade() {
+    if (delaiGrenade > 0 || vol.actif()) return false;
+    if (!sac.retirerGrenade()) { sac.dire?.('Aucune grenade dans le sac'); return false; }
+    game.camera.getWorldDirection(dirGrenade);
+    grenades.lancer(game.camera.position, dirGrenade);
+    delaiGrenade = 0.7;
+    return true;
+  }
   const FOV_DEFAUT = game.camera.fov;
   let baseFov = game.camera.fov; // champ de vision normal (réglable)
   const FOV_MIN = 60, FOV_MAX = 110;
@@ -166,6 +184,7 @@ export function createPlayer(game) {
     look,
     movement,
     weapons,
+    grenades, lancerGrenade, // grenades : lancerGrenade() = touche F
     armure, // gilet : armure.niveau() (0 à 100), armure.equiper(valeur)
     get dead() {
       return this.health <= 0;
@@ -261,6 +280,7 @@ export function createPlayer(game) {
       menu.fermer();
       butin.reset();
       sac.reset();
+      grenades.reset();
       vol.annuler();
       avionTest = null;
       hud.ecranMort(false);
@@ -315,6 +335,8 @@ export function createPlayer(game) {
       const cam = game.camera.position, yaw = look.getYaw();
       son.ecouteur(cam.x, cam.y, cam.z, -Math.sin(yaw), -Math.cos(yaw));
       dtEnnemis = dt;
+      delaiGrenade = Math.max(0, delaiGrenade - dt);
+      grenades.update(dt);
       { const c = game.camera.position; const v = dernierX === null || dt <= 0 ? 0 : Math.hypot(c.x - dernierX, c.z - dernierZ) / dt; vitesseJoueur = v > 25 ? 0 : v; dernierX = c.x; dernierZ = c.z; }
       sonsDesEnnemis();
       weapons.update(dt);
@@ -333,7 +355,7 @@ export function createPlayer(game) {
       butin.update(dt);
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
-      hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: 0, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
+      hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: sac.etat().grenades, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
 

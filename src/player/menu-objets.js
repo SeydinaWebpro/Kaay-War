@@ -19,9 +19,10 @@ export function createMenuObjets(game, { sac, butin, weapons, son, armure, posit
     const liste = weapons.listeArmes().map((a) => ({
       type: 'arme', nom: a.nom, detail: `${a.chargeur} / ${a.reserve}`, badge: a.courante ? 'En main' : '', indice: 'Arme équipée (les armes ne se jettent pas pour l’instant)',
     }));
-    const { kits, lots } = sac.etat();
+    const { kits, lots, grenades } = sac.etat();
     if (kits > 0) liste.push({ type: 'kit', nom: 'Kit médical', detail: `+${SOIN} PV · touche H`, quantite: kits, indice: 'Clic : déposer un kit' });
     if (armure?.possede()) liste.push({ type: 'gilet', nom: 'Gilet pare-balles', detail: `protection ${armure.niveau()} / 100`, indice: 'Glisser vers « jeter » ou clic : l’enlever et le déposer' });
+    if (grenades > 0) liste.push({ type: 'grenade', nom: 'Grenade', detail: 'touche F', quantite: grenades, indice: 'Clic : déposer une grenade' });
     if (lots > 0) liste.push({ type: 'munitions', nom: 'Lot de munitions', detail: 'touche G', quantite: lots, indice: 'Clic : déposer un lot' });
     return liste;
   }
@@ -32,7 +33,7 @@ export function createMenuObjets(game, { sac, butin, weapons, son, armure, posit
       if (o.type === 'gilet') return { type: 'gilet', nom: 'Gilet pare-balles', detail: `protection ${o.valeur ?? 100}`, indice: 'Clic : l’enfiler (protège de 60 % des dégâts)' };
       if (o.type === 'soin') return { type: 'kit', nom: 'Kit médical', detail: `+${SOIN} PV`, quantite: o.quantite ?? 1, indice: 'Clic : prendre' };
       if (o.type === 'munitions') return { type: 'munitions', nom: NOMS_MUNITIONS[o.variante] ?? 'Munitions', quantite: o.quantite ?? 1, indice: 'Clic : prendre' };
-      return { type: 'grenade', nom: 'Grenade', detail: 'bientôt', quantite: o.quantite ?? 1, actif: false, indice: 'Les grenades ne sont pas encore dans le jeu' };
+      return { type: 'grenade', nom: 'Grenade', detail: 'touche F pour lancer', quantite: o.quantite ?? 1, indice: 'Clic : prendre' };
     });
   }
 
@@ -45,8 +46,8 @@ export function createMenuObjets(game, { sac, butin, weapons, son, armure, posit
       boite.contenu.splice(i, 1);
     } else if (o.type === 'gilet') {
       if (armure?.equiper(o.valeur ?? 100)) { o.quantite = 0; son?.jouer('ramasser'); }
-    } else if (o.type === 'soin' || o.type === 'munitions') {
-      const ajouter = o.type === 'soin' ? () => sac.ajouterKit() : () => sac.ajouterLot();
+    } else if (o.type === 'soin' || o.type === 'munitions' || o.type === 'grenade') {
+      const ajouter = o.type === 'soin' ? () => sac.ajouterKit() : o.type === 'grenade' ? () => sac.ajouterGrenade() : () => sac.ajouterLot();
       let pris = 0;
       while ((o.quantite ?? 1) - pris > 0 && ajouter()) pris++;
       o.quantite = (o.quantite ?? 1) - pris;
@@ -60,6 +61,7 @@ export function createMenuObjets(game, { sac, butin, weapons, son, armure, posit
     if (!vignette) return;
     let objet = null;
     if (vignette.type === 'gilet') { const v = armure?.retirer() ?? 0; if (v > 0) objet = { type: 'gilet', quantite: 1, valeur: v }; }
+    else if (vignette.type === 'grenade' && sac.retirerGrenade()) objet = { type: 'grenade', quantite: 1 };
     else if (vignette.type === 'kit' && sac.retirerKit()) objet = { type: 'soin', quantite: 1 };
     else if (vignette.type === 'munitions' && sac.retirerLot()) objet = { type: 'munitions', variante: 'sac', quantite: 1 };
     if (!objet) return;
@@ -76,14 +78,14 @@ export function createMenuObjets(game, { sac, butin, weapons, son, armure, posit
 
   function ouvrir(avecBoite) {
     const options = {
-      titreSac: (() => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax}`; })(),
+      titreSac: (() => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax} · grenades ${e.grenades}/${l.grenadesMax}`; })(),
       lireSac: vignettesSac,
       cliquerSac: (i) => deposer(i),
       jeterSac: (i) => deposer(i, true),
       aide: avecBoite ? 'Clique ou glisse : caisse → sac = prendre · sac → caisse = déposer · E / Tab / Échap : fermer' : 'Glisse un objet vers « jeter » pour le laisser par terre · Tab / Échap : fermer',
     };
     // Le titre du sac suit les quantités : on le recalcule à chaque redessin
-    Object.defineProperty(options, 'titreSac', { get: () => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax}`; } });
+    Object.defineProperty(options, 'titreSac', { get: () => { const l = sac.limites(), e = sac.etat(); return `Sac à dos — kits ${e.kits}/${l.kitsMax} · munitions ${e.lots}/${l.lotsMax} · grenades ${e.grenades}/${l.grenadesMax}`; } });
     if (avecBoite) {
       options.titreBoite = boite.contenu.some((o) => o.type === 'arme') && boite.age !== undefined && boite.duree > 200 ? 'Caisse larguée' : 'Boîte de butin';
       options.lireBoite = vignettesBoite;
