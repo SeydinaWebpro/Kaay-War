@@ -14,7 +14,9 @@ export async function importerCarte(id) {
   switch (id) {
     case 'ile': return import('./ile-grande.js');
     case 'ile-verte': return import('./ile-verte.js');
+    case 'robot-blocs': return import('./robot-blocs.js');
+    case 'village': return import('./village.js');
     default: throw new Error(`Carte « ${id} » : pas encore disponible (disponibles : ${CARTES_DISPONIBLES.join(', ')})`);
   }
 }
-export const CARTES_DISPONIBLES = ['ile', 'ile-verte'];
+export const CARTES_DISPONIBLES = ['ile', 'ile-verte', 'robot-blocs', 'village'];

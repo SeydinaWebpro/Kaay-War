@@ -118,6 +118,21 @@ export function batiment(ctx, o) {
   const mur = o.mur ?? {};
   const monde = (lx, lz) => [x + lx * ca + lz * sa, z - lx * sa + lz * ca];
   const g = new THREE.Group();
+  if (o.plein) { // bâtiment fermé : une seule boîte pleine (un seul obstacle), pas d'intérieur : économise les collisions
+    const matP = mur.texture ? materiauTexture(mur.texture, mur.couleur ?? 0xffffff, Math.max(W, D), H, mur.metres ?? 3) : matCouleur(mur.couleur ?? 0xb9ad98);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), matP); m.position.set(0, H / 2, 0); g.add(m);
+    const [x0, z0] = monde(-W / 2, -D / 2), [x1, z1] = monde(W / 2, D / 2);
+    solide(ctx, x0, z0, x1, z1, y, y + H);
+    if (o.porte !== null) { const p = new THREE.Mesh(new THREE.PlaneGeometry((o.porte?.l ?? 1.1), (o.porte?.h ?? 2.2)), matCouleur(0x4a3a2a)); p.position.set(o.porte?.dec ?? 0, (o.porte?.h ?? 2.2) / 2, D / 2 + 0.03); g.add(p); } // porte dessinée, fermée
+    const t0 = o.toit ?? { type: 'pignon' };
+    if (t0.type === 'pignon') {
+      const th = t0.h ?? 2, rm = t0.texture ? materiauTexture(t0.texture, t0.couleur ?? 0xffffff, 6, 6, 4, { side: THREE.DoubleSide }) : matCouleur(t0.couleur ?? 0x8a4a3a, { side: THREE.DoubleSide });
+      const toit0 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3), [rm, matCouleur(mur.couleur ?? 0xb9ad98), matCouleur(mur.couleur ?? 0xb9ad98)]);
+      toit0.rotation.x = -Math.PI / 2; toit0.scale.set((W + 0.8) / Math.sqrt(3), D + 0.8, th / 1.5); toit0.position.y = H + th / 3; g.add(toit0);
+    }
+    g.position.set(x, y, z); g.rotation.y = a; ctx.scene.add(g);
+    return { groupe: g, interieur: monde(0, 0), porteMonde: null };
+  }
   const matMur = (w, h) => (mur.texture ? materiauTexture(mur.texture, mur.couleur ?? 0xffffff, w, h, mur.metres ?? 3, { side: THREE.DoubleSide }) : matCouleur(mur.couleur ?? 0xb9ad98, { side: THREE.DoubleSide }));
   const pan = (lx0, lz0, lx1, lz1, yMin, yMax, plein = true) => {
     const w = Math.abs(lx1 - lx0), d = Math.abs(lz1 - lz0), h = yMax - yMin;
@@ -159,4 +174,76 @@ export function batiment(ctx, o) {
   g.position.set(x, y, z); g.rotation.y = a;
   ctx.scene.add(g);
   return { groupe: g, interieur: monde(0, 0), porteMonde: porte ? monde(porte.dec ?? 0, D / 2 + 1.5) : null };
+}
+
+// ---------- maillage de boîtes (pour les cartes en blocs) ----------
+// Toutes les boîtes d'un même matériau sont fusionnées en UN seul objet : une carte entière en quelques appels de dessin
+// (important pour la petite carte graphique). Chaque boîte a sa couleur (teinte l'image), l'image est répétée tous les « echelle » mètres.
+export class MaillageBoites {
+  constructor(echelle = 4) { this.echelle = echelle; this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.col = new THREE.Color(); this.nbTriangles = 0; }
+  ajouter(x0, y0, z0, x1, y1, z1, couleur = 0xffffff, dessous = y0 > 0.05) {
+    this.col.set(couleur); const r = this.col.r ?? 1, g = this.col.g ?? 1, b = this.col.b ?? 1;
+    const e = this.echelle;
+    const faces = [
+      [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], 0, 2],
+      [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], 2, 1],
+      [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], 2, 1],
+      [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], 0, 1],
+      [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], 0, 1],
+    ];
+    if (dessous) faces.push([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], 0, 2]);
+    for (const [a, bq, c, d, nrm, ua, va] of faces) {
+      const base = this.p.length / 3, sens = ((bq[0] - a[0]) * 0 + 0);
+      // on vérifie le sens des triangles : la face doit regarder vers l'extérieur (même sens que la normale)
+      const ux = bq[0] - a[0], uy = bq[1] - a[1], uz = bq[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      const bon = cx * nrm[0] + cy * nrm[1] + cz * nrm[2] > 0;
+      const quad = bon ? [a, bq, c, d] : [a, d, c, bq];
+      for (const q of quad) { this.p.push(q[0], q[1], q[2]); this.n.push(nrm[0], nrm[1], nrm[2]); this.u.push(q[ua] / e, q[va] / e); this.c.push(r, g, b); }
+      this.i.push(base, base + 1, base + 2, base, base + 2, base + 3); this.nbTriangles += 2;
+      void sens;
+    }
+  }
+  construire(materiau) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.n), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    g.setIndex(this.i);
+    const m = new THREE.Mesh(g, materiau); m.frustumCulled = false; return m;
+  }
+}
+
+
+// ---------- arbres (feuillage en images croisées + un tronc épais), un modèle répété ----------
+const NOMS_ARBRES = ['couronne_1', 'couronne_2', 'couronne_a_clair', 'couronne_a_sombre', 'couronne_b_clair', 'couronne_b_sombre', 'couronne_a_automne', 'couronne_rose'];
+function fusionDeux(a, b) {
+  const g = new THREE.BufferGeometry();
+  const pa = a.attributes.position.array, pb = b.attributes.position.array, ua = a.attributes.uv.array, ub = b.attributes.uv.array;
+  const pos = new Float32Array(pa.length + pb.length); pos.set(pa); pos.set(pb, pa.length);
+  const uv = new Float32Array(ua.length + ub.length); uv.set(ua); uv.set(ub, ua.length);
+  const n = a.attributes.position.count, idx = [];
+  for (const i of a.index.array) idx.push(i); for (const i of b.index.array) idx.push(i + n);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// positions : [[x, z], ...] ; options : { rand, sol(x, z) = hauteur du terrain, hauteurMin = 5, hauteurMax = 9.5, collision = true }
+export function semerArbres(ctx, positions, { rand = Math.random, sol = () => 0, hauteurMin = 5, hauteurMax = 9.5, collision = true } = {}) {
+  const o = new THREE.Object3D(), troncs = [];
+  NOMS_ARBRES.forEach((nom, v) => {
+    const liste = positions.filter((_, i) => i % NOMS_ARBRES.length === v); if (!liste.length) return;
+    const plan = new THREE.PlaneGeometry(1, 1); plan.translate(0, 0.5, 0); const croix = plan.clone(); croix.rotateY(Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(fusionDeux(plan, croix), new THREE.MeshLambertMaterial({ map: chargerTexture(nom + '.png', { miroir: false }), alphaTest: 0.5, side: THREE.DoubleSide }), liste.length);
+    liste.forEach(([x, z], i) => {
+      const haut = hauteurMin + rand() * (hauteurMax - hauteurMin), couronne = haut * 0.78, base = haut - couronne, h = sol(x, z), larg = couronne * (0.75 + rand() * 0.25);
+      o.position.set(x, h + base, z); o.rotation.set(0, rand() * 3.14, 0); o.scale.set(larg, couronne, larg); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+      troncs.push([x, z, h, base + couronne * 0.35, 0.16 + haut * 0.018]);
+      if (collision) solide(ctx, x - 0.3, z - 0.3, x + 0.3, z + 0.3, h, h + haut * 0.8);
+    });
+    mesh.frustumCulled = false; ctx.scene.add(mesh);
+  });
+  const tronc = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 1, 7), matCouleur(0x5b4129), troncs.length);
+  troncs.forEach(([x, z, h, hh, r], i) => { o.position.set(x, h + hh / 2, z); o.rotation.set(0, 0, 0); o.scale.set(r, hh, r); o.updateMatrix(); tronc.setMatrixAt(i, o.matrix); });
+  tronc.frustumCulled = false; ctx.scene.add(tronc);
 }
