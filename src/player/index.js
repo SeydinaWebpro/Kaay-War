@@ -344,5 +344,12 @@ export function createPlayer(game) {
     }
   });
 
+  // Quand le monde charge une autre carte (world.chargerCarte, par B), on repart de zéro sur le premier point d'apparition
+  // de la nouvelle carte, à la bonne hauteur (les collines de l'Île Verte !). Sans ça le joueur resterait dans l'ancienne carte.
+  game.events?.on?.('carte:chargee', () => {
+    const p = game.world.spawnPoints[0];
+    if (p) player.respawn(p);
+  });
+
   return player;
 }

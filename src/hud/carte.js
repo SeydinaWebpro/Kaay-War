@@ -77,6 +77,7 @@ export function createCarte(game) {
   let appui = null; // { px, py, cx, cz, glisse }
 
   const monde = () => game.world ?? {};
+  game?.events?.on?.('carte:chargee', () => { reperes.length = 0; }); // un repère posé sur l'ancienne carte n'a plus de sens
   const zones = () => monde().carte?.zones ?? ZONES_PAR_DEFAUT;
   const lac = () => monde().carte?.lac ?? LAC_PAR_DEFAUT;
 
