@@ -27,6 +27,11 @@ const DUREE_ECLAIR = 0.1; // secondes pendant lesquelles la visière devient bla
 const DELAI_RECALCUL = 1; // secondes entre deux recherches de chemin (le joueur bouge)
 const DELAI_RECALCUL_MIN = 0.4; // même si le joueur a beaucoup bougé, pas de nouvelle recherche avant ce délai
 const DEPLACEMENT_RECALCUL = 4; // le joueur a bougé de plus de 4 m depuis la dernière recherche : on recalcule plus tôt
+// Sur une grande carte (Île Verte : 380 m), une recherche de chemin sur 250 m coûte une trentaine de millisecondes :
+// un bot loin du joueur ne recalcule pas chaque seconde, de plus en plus rarement quand il est loin (×2 à 100 m, ×4 à 200 m).
+const DISTANCE_RECALCUL_LENT = 30; // mètres : en dessous, le délai ne change pas
+const ECHELLE_RECALCUL_LENT = 50; // mètres de plus qui ajoutent chacun « un délai » au délai
+const DELAI_RECALCUL_AUCUN = 3; // secondes avant de réessayer quand il n'y avait aucun chemin
 const DELAI_FIN_DE_CHEMIN = 0.3; // arrivé au bout du chemin sans voir le joueur : on recherche de nouveau après ce délai
 const DISTANCE_POINT = 0.35; // un point du chemin est "atteint" à moins de 35 cm
 let graine = 0; // petit "hasard" déterministe pour que les bots ne cherchent pas tous leur chemin à la même image
@@ -62,6 +67,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   const object3D = new THREE.Group();
   object3D.add(corps, tete, visiere);
   object3D.position.copy(position);
+  poserSurLeSol(); // y = le sol de la carte (colline, plancher), pas forcément 0
 
   let flash = 0; // temps restant (en secondes) pendant lequel le bot reste rouge
   let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
@@ -137,6 +143,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
         else oublierLeChemin(); // pas de joueur, ou pas de navigation : il reste sur place
       }
 
+      regler(); // les murs et l'eau du monde de B, puis la hauteur du sol
       animer(dt, Math.hypot(object3D.position.x - x0, object3D.position.z - z0));
     },
   };
@@ -148,6 +155,25 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
       .then(chargerApparence)
       .then(habiller, () => {})
       .catch((erreur) => console.warn('Habillage du bot impossible :', erreur));
+  }
+
+  // Pose le bot sur le sol de la carte : le terrain (collines) ou un plancher à moins d'une marche de ses pieds
+  // (world.groundHeightAt, de B). Sans monde (tests, ancienne arène), il garde sa hauteur.
+  function poserSurLeSol() {
+    const monde = game.world;
+    if (typeof monde?.groundHeightAt !== 'function') return;
+    const pos = object3D.position;
+    const sol = monde.groundHeightAt(pos.x, pos.z, pos.y);
+    if (Number.isFinite(sol)) pos.y = sol;
+  }
+
+  // À la fin de chaque image : B repousse le bot hors des murs fins et de l'eau profonde (world.resolveMove),
+  // puis on le repose sur le sol à sa nouvelle place.
+  function regler() {
+    const monde = game.world;
+    const pos = object3D.position;
+    if (typeof monde?.resolveMove === 'function') monde.resolveMove(pos, RAYON, pos.y);
+    poserSurLeSol();
   }
 
   // Colore le corps : rouge quand le bot est touché, couleur normale sinon.
@@ -214,13 +240,14 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     }
   }
 
-  // Vrai si le bot voit le joueur : assez près, et aucun obstacle entre ses yeux et la cible.
+  // Vrai si le bot voit le joueur : assez près, et aucun obstacle (ni colline) entre ses yeux et la cible.
   // "cible" est la position donnée par le joueur (CONTRACT.md : getPosition), à hauteur de caméra.
   function voit(cible, colliders) {
     yeux.x = object3D.position.x;
     yeux.y = object3D.position.y + HAUTEUR_YEUX;
     yeux.z = object3D.position.z;
-    return voitLaCible(yeux, cible, colliders, DISTANCE_VUE);
+    const monde = game.world;
+    return voitLaCible(yeux, cible, colliders, DISTANCE_VUE, typeof monde?.hauteurSol === 'function' ? monde.hauteurSol : null);
   }
 
   // Écart d'angle (en radians, entre -π et +π) entre là où le bot regarde
@@ -296,10 +323,10 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
         indexChemin = 0;
         cibleDuChemin.x = cible.x;
         cibleDuChemin.z = cible.z;
-        delaiChemin = DELAI_RECALCUL * variation();
+        delaiChemin = DELAI_RECALCUL * variation() * (1 + Math.max(0, distanceA(cible) - DISTANCE_RECALCUL_LENT) / ECHELLE_RECALCUL_LENT);
       } else if (reponse.etat === 'aucun') {
-        chemin = null; // la cible est inatteignable : il attend un peu avant de réessayer
-        delaiChemin = DELAI_RECALCUL;
+        chemin = null; // la cible est inatteignable : il attend un peu avant de réessayer (la recherche a exploré toute la carte : elle coûte cher)
+        delaiChemin = DELAI_RECALCUL_AUCUN;
         return;
       }
       // 'plus_tard' : on garde l'ancien chemin (s'il y en a un) et on réessaie à l'image suivante.

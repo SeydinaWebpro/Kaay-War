@@ -39,15 +39,31 @@ function ligneTraverseBoite(a, b, boite) {
   );
 }
 
+// Vrai si une colline coupe la ligne : en marchant de "depuis" vers "vers" (un pas tous les PAS_TERRAIN mètres, à plat),
+// le terrain monte plus haut que la ligne. hauteurSol(x, z) = hauteur du terrain (world.hauteurSol de B).
+const PAS_TERRAIN = 2; // mètres : les collines font des dizaines de mètres de large, un pas de 2 m ne les rate pas
+function terrainMasque(depuis, vers, hauteurSol) {
+  const dx = vers.x - depuis.x;
+  const dz = vers.z - depuis.z;
+  const longueur = Math.hypot(dx, dz);
+  for (let d = PAS_TERRAIN; d < longueur; d += PAS_TERRAIN) {
+    const t = d / longueur;
+    if (hauteurSol(depuis.x + dx * t, depuis.z + dz * t) > depuis.y + (vers.y - depuis.y) * t) return true;
+  }
+  return false;
+}
+
 // Vrai si "depuis" (les yeux du bot) voit "vers" (le joueur) :
 //  - il n'est pas plus loin que distanceMax (mesurée à plat, en mètres) ;
 //  - aucune boîte de "colliders" n'est sur la ligne droite entre les deux.
-// Le sol ne gêne pas : la ligne est à hauteur d'yeux, bien au-dessus. Un obstacle plus
+//  - (facultatif) aucune colline entre les deux : on donne alors hauteurSol(x, z), la hauteur du terrain.
+// Sur un sol plat, la ligne est à hauteur d'yeux, bien au-dessus : le sol ne gêne pas. Un obstacle plus
 // bas que la ligne (un muret) ne gêne pas non plus : on voit par-dessus.
-export function voitLaCible(depuis, vers, colliders, distanceMax) {
+export function voitLaCible(depuis, vers, colliders, distanceMax, hauteurSol = null) {
   const dx = vers.x - depuis.x;
   const dz = vers.z - depuis.z;
   if (dx * dx + dz * dz > distanceMax * distanceMax) return false;
+  if (hauteurSol && terrainMasque(depuis, vers, hauteurSol)) return false;
   for (const boite of colliders) {
     if (ligneTraverseBoite(depuis, vers, boite)) return false;
   }

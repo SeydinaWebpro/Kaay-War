@@ -8,15 +8,19 @@
 //
 // Ce fichier ne connaît pas Three.js : il lit seulement les boîtes de collision du monde de B (min / max).
 // Les boîtes viennent de world.colliders ; si la liste change (le village de l'ancienne arène arrive
-// après le départ), la grille est refaite toute seule.
-import { RAYON, HAUTEUR_BOT, HAUTEUR_MARCHE } from './dimensions.js';
+// après le départ), la grille est refaite toute seule. Quand on change de carte, on appelle invalider().
+//
+// Relief : si on donne hauteurSol(x, z) (world.hauteurSol de B), les hauteurs des boîtes se mesurent à partir du
+// terrain (un arbre posé sur une colline de 10 m bloque, même si sa base est à y = 10), et les cases où le terrain
+// est sous NIVEAU_EAU_BOT (lac, mer) sont bloquées : un bot ne marche pas dans l'eau profonde.
+import { RAYON, HAUTEUR_BOT, HAUTEUR_MARCHE, NIVEAU_EAU_BOT } from './dimensions.js';
 
 export const TAILLE_CASE = 1; // mètres
 const MARGE = 0.2; // les cases à moins de RAYON + MARGE d'un obstacle sont bloquées
 const CASES_MAX = 250000; // si le monde est immense, on agrandit les cases pour rester sous cette limite
 const RAYON_DEPART = 5; // un bot collé à un mur (case bloquée) repart de la case libre la plus proche (où il peut marcher), à 5 cases au plus
 const TOLERANCE_DEPART = 0.15; // un bot qui frôle déjà un mur (à 1 cm près) n'est pas jugé prisonnier : on lui laisse 15 cm
-const RAYON_ARRIVEE = 8; // pareil pour la cible (le joueur collé à un mur, sur une caisse...), à 8 cases au plus
+const RAYON_ARRIVEE = 12; // pareil pour la cible (le joueur collé à un mur, sur une caisse, dans l'eau près de la rive...), à 12 cases au plus
 const RACINE_2 = Math.SQRT2;
 
 // ---------------------------------------------------------------------------
@@ -24,12 +28,25 @@ const RACINE_2 = Math.SQRT2;
 // ---------------------------------------------------------------------------
 
 // colliders : liste de boîtes { min: {x, y, z}, max: {x, y, z} } (THREE.Box3 convient).
-// Renvoie null s'il n'y a aucune boîte utilisable (aucune limite de monde connue).
-export function creerGrille(colliders) {
+// options.hauteurSol : (facultatif) fonction (x, z) -> hauteur du terrain ; sans elle, le sol est plat à y = 0.
+// options.limites    : (facultatif) { minX, minZ, maxX, maxZ } : la grille couvre au moins ce rectangle
+//                      (un terrain sans mur n'a pas de boîte qui dise où finit la carte).
+// Renvoie null s'il n'y a aucune boîte utilisable ni limite (aucune limite de monde connue).
+export function creerGrille(colliders, { hauteurSol = null, limites = null } = {}) {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
   let maxZ = -Infinity;
+  if (limites && [limites.minX, limites.minZ, limites.maxX, limites.maxZ].every(Number.isFinite)) {
+    minX = limites.minX;
+    minZ = limites.minZ;
+    maxX = limites.maxX;
+    maxZ = limites.maxZ;
+  }
+  const sol = (x, z) => {
+    const h = hauteurSol ? hauteurSol(x, z) : 0;
+    return Number.isFinite(h) ? h : 0;
+  };
   const boites = []; // seulement celles qui gênent la marche (même règle que enemy.js)
   for (const b of colliders ?? []) {
     const min = b?.min;
@@ -41,8 +58,10 @@ export function creerGrille(colliders) {
     minZ = Math.min(minZ, min.z);
     maxX = Math.max(maxX, max.x);
     maxZ = Math.max(maxZ, max.z);
-    // Le sol (ou une bordure basse) et ce qui est au-dessus de la tête du bot ne gênent pas.
-    if (max.y <= HAUTEUR_MARCHE || min.y >= HAUTEUR_BOT) continue;
+    // Le sol (ou une bordure basse) et ce qui est au-dessus de la tête du bot ne gênent pas
+    // (hauteurs mesurées depuis le terrain, au centre de la boîte).
+    const base = sol((min.x + max.x) / 2, (min.z + max.z) / 2);
+    if (max.y <= base + HAUTEUR_MARCHE || min.y >= base + HAUTEUR_BOT) continue;
     boites.push({ minX: min.x, minZ: min.z, maxX: max.x, maxZ: max.z });
   }
   if (!Number.isFinite(minX)) return null;
@@ -75,9 +94,24 @@ export function creerGrille(colliders) {
     }
   }
 
+  // Eau profonde : le terrain est trop bas au centre de la case (seulement si on connaît le relief).
+  let eau = null;
+  if (hauteurSol) {
+    for (let j = 0; j < nz; j++) {
+      const cz = z0 + (j + 0.5) * taille;
+      for (let i = 0; i < nx; i++) {
+        if (sol(x0 + (i + 0.5) * taille, cz) < NIVEAU_EAU_BOT) {
+          if (!eau) eau = new Uint8Array(nx * nz);
+          eau[j * nx + i] = 1;
+          bloque[j * nx + i] = 1;
+        }
+      }
+    }
+  }
+
   const n = nx * nz;
   return {
-    x0, z0, taille, nx, nz, bloque, boites,
+    x0, z0, taille, nx, nz, bloque, boites, eau,
     // Espace de travail de la recherche, réutilisé à chaque fois (pas de mémoire à réallouer à chaque recherche).
     g: new Float32Array(n),
     parent: new Int32Array(n),
@@ -93,11 +127,37 @@ const dansLaGrille = (grille, i, j) => i >= 0 && j >= 0 && i < grille.nx && j < 
 const centreX = (grille, i) => grille.x0 + (i + 0.5) * grille.taille;
 const centreZ = (grille, j) => grille.z0 + (j + 0.5) * grille.taille;
 
+// Vrai si le point (x, z) est dans une case d'eau profonde.
+function eauEn(grille, x, z) {
+  if (!grille.eau) return false;
+  const i = colonne(grille, x);
+  const j = ligne(grille, z);
+  return dansLaGrille(grille, i, j) && grille.eau[j * grille.nx + i] === 1;
+}
+
+// Vrai si la ligne droite de (x1, z1) à (x2, z2) passe dans l'eau profonde. On regarde un point tous les demi-mètres,
+// sauf ceux qui sont dans la case de départ : un bot au bord de l'eau (dans une case d'eau) doit pouvoir en sortir.
+function traverseEau(grille, x1, z1, x2, z2) {
+  const longueur = Math.hypot(x2 - x1, z2 - z1);
+  const pas = Math.max(1, Math.ceil(longueur / (grille.taille / 2)));
+  const i0 = colonne(grille, x1);
+  const j0 = ligne(grille, z1);
+  for (let k = 1; k <= pas; k++) {
+    const t = k / pas;
+    const x = x1 + (x2 - x1) * t;
+    const z = z1 + (z2 - z1) * t;
+    if (colonne(grille, x) === i0 && ligne(grille, z) === j0) continue;
+    if (eauEn(grille, x, z)) return true;
+  }
+  return false;
+}
+
 // Un bot dont le CENTRE est dans la boîte grossie de RAYON touche la boîte. "tolerance" réduit ce RAYON
 // (en mètres) : on s'en sert pour un bot qui frôle déjà un mur, afin de ne pas le juger prisonnier à 1 cm près.
 
 // Vrai si un bot dont le centre est en (x, z) ne touche aucun obstacle.
 export function pointLibre(grille, x, z, tolerance = 0) {
+  if (eauEn(grille, x, z)) return false;
   const r = RAYON - tolerance;
   for (const b of grille.boites) {
     if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false;
@@ -106,7 +166,9 @@ export function pointLibre(grille, x, z, tolerance = 0) {
 }
 
 // Vrai si un bot peut aller en ligne droite de (x1, z1) à (x2, z2) sans toucher d'obstacle.
-export function segmentLibre(grille, x1, z1, x2, z2, tolerance = 0) {
+// ignorerEau : pour un bot qui est déjà dans l'eau (jamais poussé là par son propre chemin) et doit en sortir.
+export function segmentLibre(grille, x1, z1, x2, z2, tolerance = 0, ignorerEau = false) {
+  if (!ignorerEau && grille.eau && traverseEau(grille, x1, z1, x2, z2)) return false;
   const r = RAYON - tolerance;
   const dx = x2 - x1;
   const dz = z2 - z1;
@@ -147,6 +209,7 @@ export function segmentLibre(grille, x1, z1, x2, z2, tolerance = 0) {
 // sinon, un bot collé à un mur fin pourrait choisir une case de l'autre côté du mur et s'y cogner pour toujours.
 // Renvoie l'indice de la case, ou -1 s'il n'y en a pas assez près.
 function caseLibreProche(grille, x, z, rayonMax, depuis = null) {
+  const dansLEau = depuis !== null && eauEn(grille, depuis.x, depuis.z); // sorti de l'eau : on ne juge pas l'eau du trajet de sortie
   const i0 = colonne(grille, x);
   const j0 = ligne(grille, z);
   let meilleure = -1;
@@ -156,7 +219,7 @@ function caseLibreProche(grille, x, z, rayonMax, depuis = null) {
       for (let i = i0 - rayon; i <= i0 + rayon; i++) {
         if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== rayon) continue; // seulement le bord du carré
         if (!dansLaGrille(grille, i, j) || grille.bloque[j * grille.nx + i]) continue;
-        if (depuis && !segmentLibre(grille, depuis.x, depuis.z, centreX(grille, i), centreZ(grille, j), TOLERANCE_DEPART)) continue;
+        if (depuis && !segmentLibre(grille, depuis.x, depuis.z, centreX(grille, i), centreZ(grille, j), TOLERANCE_DEPART, dansLEau)) continue;
         const d = (centreX(grille, i) - x) ** 2 + (centreZ(grille, j) - z) ** 2;
         if (d < meilleureDistance) { meilleureDistance = d; meilleure = j * grille.nx + i; }
       }
@@ -297,6 +360,7 @@ export function trouverChemin(grille, depart, arrivee) {
   // Si le bot est parti d'une autre case que la sienne (il était collé à un mur), le centre de cette case est
   // le premier point du chemin : c'est lui qu'on a vérifié atteignable en ligne droite.
   const departSubstitue = grille.bloque[ligne(grille, depart.z) * nx + colonne(grille, depart.x)] === 1;
+  const departDansEau = eauEn(grille, depart.x, depart.z);
   for (let k = departSubstitue ? 0 : 1; k < cases.length - 1; k++) points.push({ x: centreX(grille, cases[k] % nx), z: centreZ(grille, Math.floor(cases[k] / nx)) });
   points.push(but);
 
@@ -310,7 +374,7 @@ export function trouverChemin(grille, depart, arrivee) {
     i = j;
   }
   // Dernière vérification : le premier pas doit être praticable (sinon le bot pousserait contre un mur).
-  if (!segmentLibre(grille, depart.x, depart.z, lisse[0].x, lisse[0].z, TOLERANCE_DEPART)) return null;
+  if (!segmentLibre(grille, depart.x, depart.z, lisse[0].x, lisse[0].z, TOLERANCE_DEPART, departDansEau && lisse[0] === points[1])) return null;
   return lisse;
 }
 
@@ -319,9 +383,11 @@ export function trouverChemin(grille, depart, arrivee) {
 // ---------------------------------------------------------------------------
 
 // lireColliders : fonction qui renvoie la liste des boîtes du monde (game.world.colliders).
+// hauteurSol    : (facultatif) (x, z) -> hauteur du terrain (game.world.hauteurSol).
+// lireLimites   : (facultatif) fonction qui renvoie { minX, minZ, maxX, maxZ } : l'étendue de la carte.
 // recherchesParImage : nombre maximum de recherches de chemin par image, pour tous les bots ensemble
 //                      (une recherche prend quelques millisecondes : on les étale pour ne pas faire saccader le jeu).
-export function creerNavigation(lireColliders, { recherchesParImage = 2 } = {}) {
+export function creerNavigation(lireColliders, { recherchesParImage = 2, hauteurSol = null, lireLimites = null } = {}) {
   let grille = null;
   let liste = null; // la liste de boîtes avec laquelle la grille a été faite...
   let nombre = -1; // ...et sa taille à ce moment-là : si elle change, on refait la grille
@@ -332,12 +398,24 @@ export function creerNavigation(lireColliders, { recherchesParImage = 2 } = {}) 
     if (colliders !== liste || colliders.length !== nombre) {
       liste = colliders;
       nombre = colliders.length;
-      grille = creerGrille(colliders);
+      grille = creerGrille(colliders, { hauteurSol, limites: lireLimites ? lireLimites() : null });
     }
     return grille;
   }
 
   return {
+    // La carte a changé : les boîtes et le relief ne sont plus les mêmes (même si la liste de boîtes est le même tableau,
+    // vidé puis rempli sur place, avec le même nombre de boîtes par hasard). La grille sera refaite.
+    invalider() {
+      liste = null;
+      nombre = -1;
+    },
+
+    // Fait la grille maintenant, sans attendre la première recherche (pour ne pas saccader en pleine partie).
+    preparer() {
+      grilleAJour();
+    },
+
     // À appeler une fois au début de chaque image.
     debutImage() {
       restantes = recherchesParImage;

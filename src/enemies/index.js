@@ -6,33 +6,23 @@ import { createEnemy } from './enemy.js';
 import { chargerPersonnage } from './apparence.js';
 import { creerNavigation } from './navigation.js';
 import { createWaves } from '../modes/waves.js';
+import { pointsApparition } from '../modes/carte.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
 import { createEndScreen } from '../ui/endScreen.js';
 import { createMenus } from '../ui/menus.js';
 
-// Où apparaissent les bots : les points d'apparition du monde de Claude B (world.spawnPoints). Le premier
-// est celui du joueur : on ne le prend pas, les suivants sont pour les bots (aujourd'hui 18 points, répartis
-// dans toute la ville). Le nombre de points est aussi le nombre maximum de bots dans une vague.
-// Si le monde n'en donne pas (ancienne arène d'essai : un seul point), on retombe sur ces 8 positions
-// de secours (x, y, z), choisies pour l'ancien monde de test (joueur en (0, 0, 8)).
-const POSITIONS_DE_SECOURS = [
-  [4, 0, -2],
-  [-9, 0, -5],
-  [12, 0, 6],
-  [-14, 0, 12],
-  [8, 0, -12],
-  [-16, 0, -3],
-  [16, 0, -6],
-  [-6, 0, 20],
-];
-
-// Les positions des bots (x, y, z), lues dans le monde à chaque vague.
-function positionsDuMonde(game) {
-  const points = game.world?.spawnPoints;
-  const depuisLeMonde = Array.isArray(points)
-    ? points.slice(1).filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z)).map((p) => [p.x, Number.isFinite(p.y) ? p.y : 0, p.z])
-    : [];
-  return depuisLeMonde.length > 0 ? depuisLeMonde : POSITIONS_DE_SECOURS;
+// Où apparaissent les bots : les points d'apparition de la carte courante (game.world.carte.apparitions, de Claude B),
+// sans le premier, qui est celui du joueur. Aucune coordonnée n'est écrite ici : si la carte change, les points changent.
+// La hauteur est celle du sol de la carte (terrain + planchers). Le nombre de points est aussi le nombre maximum
+// de bots dans une vague. Si la carte n'en donne aucun, il n'y a pas de bot (et on le dit une fois dans la console).
+function positionsDuMonde(game, memoire) {
+  const points = pointsApparition(game.world, 'entrainement').map((p) => [p.x, p.y, p.z]);
+  if (points.length === 0 && !memoire.averti) {
+    memoire.averti = true;
+    console.warn('Aucun point d’apparition pour les bots sur cette carte (game.world.carte.apparitions est vide) : pas de bot.');
+  }
+  if (points.length > 0) memoire.averti = false;
+  return points;
 }
 
 // Pour tester dans la console du navigateur (F12, avec "npm run dev"), "game" est fourni par main.js :
@@ -48,8 +38,18 @@ function positionsDuMonde(game) {
 export function createEnemies(game, { apparence = chargerPersonnage, chasse = true } = {}) {
   const { THREE } = game;
   const list = []; // les ennemis actuellement dans le jeu
+  const sansPoint = { averti: false }; // pour ne prévenir qu'une fois quand la carte n'a aucun point d'apparition
   // La navigation : elle lit les obstacles du monde (world.colliders) quand un bot en a besoin.
-  const nav = chasse ? creerNavigation(() => game.world?.colliders) : null;
+  // Elle lit aussi le relief (world.hauteurSol : collines, lac) et l'étendue de la carte (world.demiTaille).
+  const nav = chasse
+    ? creerNavigation(() => game.world?.colliders, {
+        hauteurSol: (x, z) => game.world?.hauteurSol?.(x, z) ?? 0,
+        lireLimites: () => {
+          const d = game.world?.demiTaille;
+          return Number.isFinite(d) && d > 0 ? { minX: -d, minZ: -d, maxX: d, maxZ: d } : null;
+        },
+      })
+    : null;
 
   // Appelée par un bot quand il meurt : on le retire, puis on prévient (contrat : enemy:killed).
   function onKilled(enemy) {
@@ -76,7 +76,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     events: game.events,
     list,
     spawnAt: ([x, y, z]) => spawn(new THREE.Vector3(x, y, z)),
-    positions: () => positionsDuMonde(game),
+    positions: () => positionsDuMonde(game, sansPoint),
     joueur: () => game.player?.getPosition?.(), // pas d'apparition à moins de 10 m du joueur
   });
 
@@ -85,13 +85,28 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   createMenus({ game, terminerPartie: () => mode.stop(), etatPartie: () => mode.getState() });
   const banner = createWaveBanner(); // (créé en dernier)
 
-  // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, sans points ni
-  // enemy:killed, puis les vagues repartent de zéro (vague 1 dans 5 s, score à 0).
-  game.events.on('game:reset', () => {
+  // Retire tous les bots, sans points ni enemy:killed.
+  function retirerTousLesBots() {
     for (const enemy of list.splice(0)) {
       game.scene.remove(enemy.object3D);
       enemy.retirer();
     }
+  }
+
+  // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, puis les vagues
+  // repartent de zéro (vague 1 dans 5 s, score à 0).
+  game.events.on('game:reset', () => {
+    retirerTousLesBots();
+    mode.reset();
+  });
+
+  // Une autre carte est chargée (world.chargerCarte, de B) : les bots de l'ancienne carte sont retirés (ils seraient
+  // dans le vide, ou dans un mur), la grille de navigation est refaite pour le nouveau relief, et le mode repart de zéro :
+  // les nouveaux bots apparaîtront aux points d'apparition de la nouvelle carte.
+  game.events.on('carte:chargee', () => {
+    retirerTousLesBots();
+    nav?.invalider();
+    nav?.preparer();
     mode.reset();
   });
 
