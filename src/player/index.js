@@ -1,6 +1,7 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
 import { createArmure } from './armure.js';
 import { createGrenades } from '../weapons/grenades.js';
+import { createMelee } from '../weapons/melee.js';
 import { createLook } from './look.js';
 import { createMovement } from './move.js';
 import { createWeapons } from '../weapons/index.js';
@@ -43,6 +44,18 @@ export function createPlayer(game) {
     degatsJoueur: (n) => player.takeDamage(n),
   });
   let delaiGrenade = 0;
+  // Mêlée (touche V) : coup de couteau, ou de poing si les mains sont vides
+  const melee = createMelee(game, {
+    son,
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    estRange: () => !!weapons.getState().rangee,
+  });
+  const dirMelee = new game.THREE.Vector3();
+  function frapper() {
+    if (vol.actif() || player.dead) return false;
+    game.camera.getWorldDirection(dirMelee);
+    return melee.attaquer(game.camera.position, dirMelee);
+  }
   const butin = createButin(game, { son });
   // Sac à dos : kits médicaux et lots de munitions ramassés, utilisés plus tard (touches Tab, H, G)
   const sac = createSac(game, {
@@ -79,6 +92,7 @@ export function createPlayer(game) {
     if (e.code === 'Tab') { e.preventDefault?.(); menu.ouvrirSac(); }
     else if (e.code === 'KeyE') { if (butin.clavierPris(game.camera.position.x, game.camera.position.z)) menu.ouvrirProche(); }
     else if (e.code === 'KeyF') lancerGrenade();
+    else if (e.code === 'KeyV' && !e.repeat) frapper();
     else if (e.code === 'KeyH') sac.utiliserKit();
     else if (e.code === 'KeyG') sac.utiliserLot();
   });
@@ -185,6 +199,7 @@ export function createPlayer(game) {
     movement,
     weapons,
     grenades, lancerGrenade, // grenades : lancerGrenade() = touche F
+    melee, frapper, // mêlée : frapper() = touche V
     armure, // gilet : armure.niveau() (0 à 100), armure.equiper(valeur)
     get dead() {
       return this.health <= 0;
@@ -281,6 +296,7 @@ export function createPlayer(game) {
       butin.reset();
       sac.reset();
       grenades.reset();
+      melee.reset();
       vol.annuler();
       avionTest = null;
       hud.ecranMort(false);
@@ -337,6 +353,7 @@ export function createPlayer(game) {
       dtEnnemis = dt;
       delaiGrenade = Math.max(0, delaiGrenade - dt);
       grenades.update(dt);
+      melee.update(dt);
       { const c = game.camera.position; const v = dernierX === null || dt <= 0 ? 0 : Math.hypot(c.x - dernierX, c.z - dernierZ) / dt; vitesseJoueur = v > 25 ? 0 : v; dernierX = c.x; dernierZ = c.z; }
       sonsDesEnnemis();
       weapons.update(dt);

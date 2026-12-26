@@ -7,7 +7,7 @@
 //   son.ecouteur(x, y, z, avantX, avantZ);               // position et direction de l'oreille (le joueur), à chaque image
 //   son.setVolume(0.5) / son.getVolume()                // 0 (muet) à 1, mémorisé
 //
-// Noms : tir, lancer, rebond, explosion, ouverture, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas, atterrissage
+// Noms : tir, coup, coup_touche, lancer, rebond, explosion, ouverture, vide, recharge, changement, touche, mort_ennemi, degats, mort, soin, munitions, ramasser, pas, atterrissage
 const CLE_VOLUME = 'kaaywar.volume';
 const VOLUME_DEFAUT = 0.6;
 
@@ -153,6 +153,9 @@ export function createSon() {
       note(t, 0.25, 120, 40, { type: 'triangle', niveau: 0.7 });
       souffle(t + 0.05, 0.12, { filtre: 'highpass', freq: 4000, niveau: 0.4 });
     },
+    // Mêlée : le souffle du coup (couteau ou poing), puis le choc quand il touche
+    coup(t) { souffle(t, 0.12, { filtre: 'bandpass', freq: 900, freq2: 3200, niveau: 0.3 }); },
+    coup_touche(t) { note(t, 0.09, 190, 70, { type: 'triangle', niveau: 0.3 }); souffle(t, 0.05, { filtre: 'lowpass', freq: 1200, niveau: 0.25 }); },
     // Grenade : la goupille (clic métallique) et le jet (souffle), le rebond (tintement), puis l'explosion (grondement qui s'étire)
     lancer(t) { note(t, 0.03, 2600, 1800, { type: 'square', niveau: 0.12 }); souffle(t + 0.04, 0.18, { filtre: 'bandpass', freq: 500, freq2: 1800, niveau: 0.35 }); },
     rebond(t) { note(t, 0.05, 1400, 900, { type: 'triangle', niveau: 0.18 }); souffle(t, 0.04, { filtre: 'highpass', freq: 3000, niveau: 0.15 }); },
