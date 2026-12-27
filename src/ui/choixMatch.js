@@ -53,6 +53,12 @@ export const CARTES_PREVUES = [
     modes: ['entrainement', 'classique'],
   },
   {
+    id: 'robot-ville',
+    nom: 'Robot Ville',
+    description: 'Arène de 120 m entourée d’un horizon de vrais gratte-ciel : place centrale, bases de tireur et couverts.',
+    modes: ['entrainement', 'classique'],
+  },
+  {
     id: 'rue-stylisee',
     nom: 'Rue Stylisée',
     description: 'Une longue rue en croix : magasins, voitures comme couverts et ruelles (140 m).',
@@ -65,9 +71,15 @@ export const CARTE_PAR_DEFAUT = 'ile';
 
 // Les cartes que le jeu peut jouer MAINTENANT : celle qui est chargée dans le monde (world.carte.id si B l'a fait, sinon la
 // Grande Île actuelle). Quand B livrera world.chargerCarte(id), les autres ids de window.CARTES s'ajouteront ici.
+// CORRECTION (Claude A) : B a livré world.chargerCarte(id) et world.cartes : toutes les cartes que le monde sait construire sont jouables
+// (le menu demande la carte au monde en cliquant sur « Jouer »). Sans monde (tests), seule la Grande Île.
 export function idsCartesDisponibles(game) {
+  const liste = game?.world?.cartes;
+  const ids = Array.isArray(liste) ? liste.map((c) => c.id).filter((id) => typeof id === 'string') : [];
   const courante = game?.world?.carte?.id;
-  return new Set([typeof courante === 'string' ? courante : CARTE_PAR_DEFAUT]);
+  if (typeof courante === 'string') ids.push(courante);
+  if (!ids.length) ids.push(CARTE_PAR_DEFAUT);
+  return new Set(ids);
 }
 
 // Peut-on lancer ce mode sur cette carte ? { ok, bouton (le texte du bouton), raison (pourquoi pas) }

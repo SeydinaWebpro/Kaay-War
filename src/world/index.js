@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { createCollision } from './collision.js';
 import { loadMioraCharacter } from './characters/miora.js';
 import { creerContexte, retirerGroupe } from './maps/outils.js';
-import { CARTES_INFOS, CARTES_IDS, importerCarte } from './maps/registre.js';
+import { CARTES_INFOS, CARTES_IDS, CARTES_ARCHIVEES, importerCarte } from './maps/registre.js';
 import * as ileGrande from './maps/ile-grande.js'; // la carte par défaut, chargée d'avance (le contrat veut un monde prêt dès createWorld)
 
 const PERSONNAGE_DEMO = true; // un personnage animé qui tourne en rond près du départ (seulement sur la Grande Île)
@@ -84,7 +84,16 @@ export function createWorld(game) {
   function monter(id, module) {
     const ctx = { game, THREE, ...creerContexte(game), colliders, collision };
     ctx.definirTerrain = (f) => { hauteurTerrain = f; };
+    ctx.ombresParDefaut = (module.info?.demiTaille ?? 190) <= 80;   // petites cartes : ombres actives ; grandes : coupées (voir creerAmbiance)
     const resultat = module.construire(ctx);
+    if (id !== 'ile' && game.renderer?.shadowMap?.enabled) { // les objets de la carte projettent et reçoivent les ombres (sauf feuillages en images et surfaces transparentes)
+      ctx.groupe.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m && (m.transparent || m.alphaTest > 0)) return;
+        o.castShadow = true; o.receiveShadow = true;
+      });
+    }
     spawnPoints.push(...resultat.spawnPoints);
     courante = { id, module, resultat, ctx };
     monde.carte = resultat.carte;
@@ -99,7 +108,7 @@ export function createWorld(game) {
   }
 
   function chargerCarte(id) {
-    if (!CARTES_IDS.includes(id)) return Promise.reject(new Error(`Carte inconnue : ${id}`));
+    if (!CARTES_IDS.includes(id) && !CARTES_ARCHIVEES.includes(id)) return Promise.reject(new Error(`Carte inconnue : ${id}`));
     if (courante && courante.id === id) return Promise.resolve(monde.carte);
     const suite = (chargement ?? Promise.resolve()).catch(() => {}).then(async () => {
       const module = await importerCarte(id);     // on charge d'abord le fichier : si ça échoue, la carte courante reste en place

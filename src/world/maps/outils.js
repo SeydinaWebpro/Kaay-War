@@ -38,10 +38,12 @@ export function creerAmbiance(ctx, { brumeDebut = 90, brumeFin = 260, force = 1 
   scene.add(new THREE.HemisphereLight(0xdfeaff, 0x666a58, 1.05 * force));
   const soleil = new THREE.DirectionalLight(0xfff2dd, 1.7 * force);
   soleil.position.set(80, 140, 50);
-  const ombres = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ombres') === '1';
+  // ombres : ?ombres=1 les force, ?ombres=0 les coupe ; sans rien, elles sont ACTIVES sur les petites cartes (ctx.ombresParDefaut) et coupées sur les grandes (PC faible)
+  const option = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ombres') : null;
+  const ombres = option === '1' || (option !== '0' && !!ctx.ombresParDefaut);
   const r = jeuCarte.renderer;
-  if (r) { r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; if (r.shadowMap) r.shadowMap.enabled = ombres; }
-  if (ombres) { soleil.castShadow = true; soleil.shadow.mapSize.set(1024, 1024); const c = soleil.shadow.camera; c.left = c.bottom = -60; c.right = c.top = 60; c.far = 300; }
+  if (r) { r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.25; if (r.shadowMap) r.shadowMap.enabled = ombres; }
+  if (ombres) { soleil.castShadow = true; soleil.shadow.mapSize.set(1024, 1024); soleil.shadow.bias = -0.002; soleil.shadow.normalBias = 0.12; const c = soleil.shadow.camera; c.left = c.bottom = -60; c.right = c.top = 60; c.far = 300; }
   scene.add(soleil); scene.add(soleil.target);
   if (jeuCarte.camera) { jeuCarte.camera.far = Math.max(brumeFin + 40, 150); jeuCarte.camera.updateProjectionMatrix?.(); } // on ne dessine pas plus loin que la brume : moins de travail pour la carte graphique
   return {

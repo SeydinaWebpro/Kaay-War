@@ -23,3 +23,22 @@ En mer, `resolveMove` repousse vers la plage (eau profonde infranchissable).
 disparaît au changement de carte (libération mémoire automatique). Elle renvoie `{ spawnPoints, carte, update(dt), avion?, largages? }`.
 Outils : `maps/outils.js` (ambiance ciel/soleil/brume, batiment avec porte, escalier, solide, plancher, textures).
 Budgets (PLAN_MAPS.md) : 300 000 triangles visibles, textures 1024 px, ombres coupées (`?ombres=1` pour les activer), brume 90-260 m.
+
+
+## LA carte unique : `monde` (décision de l'administrateur)
+On ne fait plus qu'UNE carte, `monde` (Grande Carte, île de 480 m, `demiTaille: 240`), qui rassemble tous les secteurs. `ile` et `ile-verte` restent telles quelles.
+Les cartes séparées `robot-blocs`, `village`, `rue-stylisee` sont ARCHIVÉES (`CARTES_ARCHIVEES` dans `registre.js` : plus dans la liste des cartes, fichiers gardés pour en faire des secteurs).
+- **Battle Royale** : toute la carte (avion + largages, `demiTaille` 240).
+- **Classique** : UN secteur. Champ optionnel (à valider par l'administrateur) :
+```js
+game.world.carte.secteurs = [{ id, nom, modes:['classique'],
+   limites:{minX,maxX,minZ,maxZ},                  // la partie de la carte utilisée
+   apparitions:[{x,z,equipe:0|1}] }]               // 8 par camp, face à face, au moins 40 m d'écart (ici 78 m)
+game.world.cartes   // chaque entrée a maintenant  disponible:true  (et, pour 'monde', la liste `secteurs` avec les limites)
+```
+`carte.apparitions` et `world.spawnPoints` contiennent les points du (premier) secteur : tant qu'un seul secteur existe, le mode classique peut les utiliser tels quels.
+`groundHeightAt`, `hauteurSol`, `resolveMove` marchent sur toute la carte (terrain plat à y = 0 jusqu'à ~212 m du centre, plage, mer ; barrière invisible au large).
+**Étapes :** 1 = secteur `conteneurs` (FAIT : zone industrielle en haut à gauche, x et z de -200 à -100 : 6 blocs de conteneurs sur 1-2 niveaux avec escaliers, 2 hangars entrables, 2 cuves, grillages, béton).
+Prochains (un par étape) : village (pack), ville « rue », ville « robot », ville cyberpunk.
+Performance : conteneurs instanciés (1 objet), béton et grillages fusionnés, colliders en boîtes simples, aucune texture > 1024 px.
+Modèles externes : toujours dans `public/models/private/` (jamais sur GitHub). Le pack village est déjà converti (`village/*.glb`, `textures/village/`, positions d'origine dans `maps/modeles.js`).

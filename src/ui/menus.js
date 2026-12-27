@@ -310,7 +310,7 @@ export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = cherc
     ligneMode.setAttribute('aria-label', `${mode.nom}, ${carte.nom}. Changer de match`);
     nomCarteEl.textContent = carte.nom;
     texteDescription.textContent = carte.description;
-    const chargee = dispo.has(carte.id); // le plan se dessine d'après le monde chargé : seulement si c'est cette carte
+    const chargee = game.world?.carte?.id === carte.id || (!game.world?.carte && carte.id === CARTE_PAR_DEFAUT); // le plan se dessine d'après le monde chargé : seulement si c'est cette carte
     toilePlan.style.display = chargee ? '' : 'none';
     legendeCarte.style.display = chargee ? '' : 'none';
     boutonJouer.disabled = !v.ok;
@@ -404,8 +404,19 @@ export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = cherc
     principal[vueAffichee]?.focus?.({ preventScroll: true });
   }
 
+  let chargementCarte = false;
   function jouer() {
-    if (!verdict().ok) return; // un match pas encore fait : rien à lancer
+    if (!verdict().ok || chargementCarte) return; // un match pas encore fait : rien à lancer
+    const monde = game.world;
+    if (monde?.chargerCarte && monde.carte?.id !== carteId) {   // CORRECTION (Claude A) : on demande la carte choisie au monde, puis on lance
+      chargementCarte = true; boutonJouer.disabled = true; boutonJouer.textContent = 'Chargement…';
+      monde.chargerCarte(carteId).then(() => { besoinNouvellePartie = true; }).catch((e) => { noteChoix.textContent = `Carte impossible à charger : ${e.message}`; })
+        .finally(() => { chargementCarte = false; rafraichirChoix(); redessiner(); if (monde.carte?.id === carteId) lancer(); });
+      return;
+    }
+    lancer();
+  }
+  function lancer() {
     if (besoinNouvellePartie) {
       besoinNouvellePartie = false;
       game.player?.rejouer?.(); // le joueur réapparaît, game:reset : les bots disparaissent et les vagues repartent de zéro
