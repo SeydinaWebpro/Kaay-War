@@ -38,8 +38,8 @@ game.world.cartes   // chaque entrée a maintenant  disponible:true  (et, pour '
 ```
 `carte.apparitions` et `world.spawnPoints` contiennent les points du (premier) secteur : tant qu'un seul secteur existe, le mode classique peut les utiliser tels quels.
 `groundHeightAt`, `hauteurSol`, `resolveMove` marchent sur toute la carte (terrain plat à y = 0 jusqu'à ~212 m du centre, plage, mer ; barrière invisible au large).
-**Étapes :** 1 = secteur `conteneurs` (FAIT : zone industrielle en haut à gauche, x et z de -200 à -100 : 6 blocs de conteneurs sur 1-2 niveaux avec escaliers, 2 hangars entrables, 2 cuves, grillages, béton).
-Prochains (un par étape) : village (pack), ville « rue », ville « robot », ville cyberpunk.
+**État actuel :** terrain VIERGE d'environ 1 km (`demiTaille: 500`) : collines douces (jusqu'à ~28 m, pente max ~26°), plages, mer, forêt naturelle (900 arbres en massifs et clairières), clairière plate au centre (secteur provisoire `clairiere`, 16 apparitions, 63 m entre les camps). Tous les anciens éléments sont retirés.
+La zone industrielle (conteneurs, hangars) déjà faite est gardée dans `monde-conteneurs-sauvegarde.js` (non utilisée) pour être replacée en secteur plus tard. Étapes suivantes, une par une : conteneurs, village (pack), villes.
 Performance : conteneurs instanciés (1 objet), béton et grillages fusionnés, colliders en boîtes simples, aucune texture > 1024 px.
 Modèles externes : toujours dans `public/models/private/` (jamais sur GitHub). Le pack village est déjà converti (`village/*.glb`, `textures/village/`, positions d'origine dans `maps/modeles.js`).
 
