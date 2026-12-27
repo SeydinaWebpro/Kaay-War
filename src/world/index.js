@@ -47,6 +47,20 @@ export function createWorld(game) {
       if (demo) animerDemo(dt);
     },
     chargerCarte,
+    // Lancer une partie SANS choix de carte (menu : 2 boutons) :
+    //   await world.lancerMode('classique')       -> charge la grande carte et tire un secteur AU HASARD (world.secteur = { id, nom, limites, apparitions })
+    //   await world.lancerMode('battle-royale')   -> charge la grande carte entière (world.secteur = null, avion + largages)
+    // Les points d'apparition (world.spawnPoints, même tableau) sont ceux du secteur tiré ; à utiliser ensuite comme après chargerCarte.
+    secteur: null,
+    async lancerMode(mode) {
+      await chargerCarte('monde');
+      const liste = (monde.carte.secteurs ?? []).filter((q) => q.modes?.includes(mode));
+      const choisi = mode === 'battle-royale' || !liste.length ? null : liste[Math.floor(Math.random() * liste.length)];
+      monde.secteur = choisi;
+      if (choisi) { spawnPoints.length = 0; spawnPoints.push(...choisi.apparitions.map((a) => Object.assign(new THREE.Vector3(a.x, monde.hauteurSol(a.x, a.z), a.z), { equipe: a.equipe }))); }
+      game.events?.emit?.('mode:lance', { mode, secteur: choisi, carte: monde.carte });
+      return choisi;
+    },
   };
   if (typeof window !== 'undefined') window.CARTES = CARTES_IDS;
 
@@ -96,6 +110,7 @@ export function createWorld(game) {
     }
     spawnPoints.push(...resultat.spawnPoints);
     courante = { id, module, resultat, ctx };
+    monde.secteur = null;
     monde.carte = resultat.carte;
     monde.demiTaille = resultat.carte.demiTaille;
     monde.avion = resultat.avion ?? null;

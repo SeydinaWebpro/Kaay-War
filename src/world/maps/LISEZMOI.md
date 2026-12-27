@@ -42,3 +42,14 @@ game.world.cartes   // chaque entrée a maintenant  disponible:true  (et, pour '
 Prochains (un par étape) : village (pack), ville « rue », ville « robot », ville cyberpunk.
 Performance : conteneurs instanciés (1 objet), béton et grillages fusionnés, colliders en boîtes simples, aucune texture > 1024 px.
 Modèles externes : toujours dans `public/models/private/` (jamais sur GitHub). Le pack village est déjà converti (`village/*.glb`, `textures/village/`, positions d'origine dans `maps/modeles.js`).
+
+## Menu des modes (demande de l'utilisateur) : PAS de choix de carte — pour Claude C
+- Écran de choix = **2 grandes cartes-images** : « Classique » (fond : soldats face à face dans la fumée) et « Bataille Royale » (fond : parachutiste en wingsuit).
+  Images (privées, jamais sur GitHub) : `models/private/images/menu_classique.jpg` et `menu_battle_royale.jpg` (si absentes : simple fond sombre). D'autres images viendront.
+- Plus aucune liste de cartes. Appeler seulement :
+```js
+await game.world.lancerMode('classique')       // grande carte + SECTEUR TIRÉ AU HASARD (world.secteur = { id, nom, limites, apparitions }), spawnPoints = apparitions du secteur
+await game.world.lancerMode('battle-royale')   // grande carte entière : world.secteur = null, world.avion / world.largages
+// événement : game.events 'mode:lance' { mode, secteur, carte }
+```
+- Les bots du classique doivent rester dans `world.secteur.limites` ; en Battle Royale, toute la carte (`world.demiTaille` = 240).
