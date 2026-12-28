@@ -4,6 +4,7 @@
 // object3D, alive, takeDamage(amount, info).
 import { voitLaCible } from './vision.js';
 import { RAYON, HAUTEUR_BOT, HAUTEUR_MARCHE } from './dimensions.js';
+import { limitesDuSecteur, garderDansLesLimites } from '../modes/secteur.js';
 
 const VIE_MAX = 100;
 const DUREE_FLASH = 0.1; // secondes pendant lesquelles le bot devient rouge quand il est touché
@@ -173,6 +174,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     const monde = game.world;
     const pos = object3D.position;
     if (typeof monde?.resolveMove === 'function') monde.resolveMove(pos, RAYON, pos.y);
+    garderDansLesLimites(pos, limitesDuSecteur(monde)); // en mode Classique, un bot ne sort pas de son secteur
     poserSurLeSol();
   }
 

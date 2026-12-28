@@ -7,6 +7,7 @@ import { chargerPersonnage } from './apparence.js';
 import { creerNavigation } from './navigation.js';
 import { createWaves } from '../modes/waves.js';
 import { pointsApparition } from '../modes/carte.js';
+import { limitesDuSecteur, cleLimites } from '../modes/secteur.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
 import { createEndScreen } from '../ui/endScreen.js';
 import { createMenus } from '../ui/menus.js';
@@ -45,6 +46,9 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     ? creerNavigation(() => game.world?.colliders, {
         hauteurSol: (x, z) => game.world?.hauteurSol?.(x, z) ?? 0,
         lireLimites: () => {
+          // En mode Classique : le secteur tiré par le monde (la grille ne couvre que lui). Sinon, toute la carte.
+          const secteur = limitesDuSecteur(game.world);
+          if (secteur) return { minX: secteur.minX, minZ: secteur.minZ, maxX: secteur.maxX, maxZ: secteur.maxZ, strict: true };
           const d = game.world?.demiTaille;
           return Number.isFinite(d) && d > 0 ? { minX: -d, minZ: -d, maxX: d, maxZ: d } : null;
         },
@@ -80,9 +84,17 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     joueur: () => game.player?.getPosition?.(), // pas d'apparition à moins de 10 m du joueur
   });
 
-  // L'écran d'accueil et le menu pause. Le jeu est mis en pause tout de suite : les vagues ne démarrent qu'au clic sur « Jouer ».
-  // « Quitter la partie » termine le mode de jeu (mode.stop()).
-  createMenus({ game, terminerPartie: () => mode.stop(), etatPartie: () => mode.getState() });
+  // Le mode choisi dans le menu ('classique' ou 'battle-royale'), pour les modes à venir (équipes, zone qui rétrécit).
+  let modeLance = null;
+
+  // L'écran d'accueil et le menu pause. Le jeu est mis en pause tout de suite : rien ne démarre avant le clic sur une carte de mode.
+  // « Quitter la partie » termine le mode de jeu (mode.stop()). Après lancerMode (de B), le menu nous prévient : nouveau terrain.
+  createMenus({
+    game,
+    terminerPartie: () => mode.stop(),
+    etatPartie: () => mode.getState(),
+    apresLancement: (id) => { modeLance = id; terrainChange(); },
+  });
   const banner = createWaveBanner(); // (créé en dernier)
 
   // Retire tous les bots, sans points ni enemy:killed.
@@ -100,22 +112,33 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     mode.reset();
   });
 
-  // Une autre carte est chargée (world.chargerCarte, de B) : les bots de l'ancienne carte sont retirés (ils seraient
-  // dans le vide, ou dans un mur), la grille de navigation est refaite pour le nouveau relief, et le mode repart de zéro :
-  // les nouveaux bots apparaîtront aux points d'apparition de la nouvelle carte.
-  game.events.on('carte:chargee', () => {
+  // Un nouveau terrain (une autre carte, ou un nouveau secteur tiré par world.lancerMode, de B) : les bots de l'ancien terrain
+  // sont retirés (ils seraient dans le vide, ou dans un mur), la grille de navigation est refaite pour le nouveau relief et les
+  // nouvelles limites, et le mode repart de zéro : les nouveaux bots apparaîtront aux points d'apparition du nouveau terrain.
+  function terrainChange() {
     retirerTousLesBots();
     nav?.invalider();
     nav?.preparer();
     mode.reset();
-  });
+  }
+  game.events.on('carte:chargee', terrainChange);
+  // Filet de sécurité : si le secteur ou la carte change sans événement (lancerMode appelé depuis la console, par exemple),
+  // on s'en aperçoit ici. Une clé courte, comparée à chaque image.
+  const cleTerrain = () => `${game.world?.carte?.id ?? ''}|${cleLimites(limitesDuSecteur(game.world))}`;
+  let cleConnue = cleTerrain();
 
   return {
     list,
     spawn,
     mode,
     nav, // la navigation des bots (null si chasse: false)
+    get modeLance() { return modeLance; },
     update(dt) {
+      const cle = cleTerrain();
+      if (cle !== cleConnue) {
+        cleConnue = cle;
+        terrainChange();
+      }
       nav?.debutImage(); // nouvelle image : les recherches de chemin recommencent à zéro
       mode.update(dt); // peut faire apparaître une vague
       // Le joueur est créé après les ennemis : on lit sa position à chaque image

@@ -10,6 +10,8 @@
 //   'classique'      : tous les points d'apparition de la carte, avec leur équipe (le mode choisit ceux de chaque équipe)
 //   'battle-royale'  : des points de butin répartis sur toute la carte (au plus "nombre" points, les plus éloignés les uns des autres)
 
+import { limitesDuSecteur, dansLesLimites } from './secteur.js';
+
 const fini = Number.isFinite;
 const pointValide = (p) => fini(p?.x) && fini(p?.z);
 
@@ -24,7 +26,13 @@ export function lireCarte(world) {
   const carte = world?.carte ?? null;
   const depuisCarte = Array.isArray(carte?.apparitions) ? carte.apparitions.filter(pointValide) : [];
   const depuisMonde = Array.isArray(world?.spawnPoints) ? world.spawnPoints.filter(pointValide) : [];
-  const apparitions = (depuisCarte.length > 0 ? depuisCarte : depuisMonde).map((p) => ({
+  // Avec un secteur (mode Classique sur la grande carte), les points du secteur sont world.spawnPoints
+  // (ou secteur.apparitions) : carte.apparitions serait ceux de toute la carte, pas ceux du secteur.
+  const depuisSecteur = Array.isArray(world?.secteur?.apparitions) ? world.secteur.apparitions.filter(pointValide) : [];
+  const choisis = world?.secteur
+    ? (depuisSecteur.length > 0 ? depuisSecteur : depuisMonde.length > 0 ? depuisMonde : depuisCarte)
+    : (depuisCarte.length > 0 ? depuisCarte : depuisMonde);
+  const apparitions = choisis.map((p) => ({
     x: p.x,
     z: p.z,
     y: fini(p.y) ? p.y : null,
@@ -77,6 +85,9 @@ export function pointsApparition(world, genre = 'entrainement', nombre = Infinit
   } else {
     points = carte.apparitions.slice(1).map((p) => ({ ...p, zone: null })); // le premier est celui du joueur
   }
+  // Dans un secteur, un point hors des limites ne sert pas (un bot y serait ramené au bord).
+  const limites = limitesDuSecteur(world);
+  if (limites && genre !== 'battle-royale') points = points.filter((p) => dansLesLimites(p, limites));
   // La hauteur : toujours celle du sol de la carte (terrain + planchers), pas celle écrite dans la liste.
   return points.map((p) => ({ ...p, y: hauteurDuSol(world, p) }));
 }

@@ -32,7 +32,9 @@ const RACINE_2 = Math.SQRT2;
 // options.limites    : (facultatif) { minX, minZ, maxX, maxZ } : la grille couvre au moins ce rectangle
 //                      (un terrain sans mur n'a pas de boîte qui dise où finit la carte).
 // Renvoie null s'il n'y a aucune boîte utilisable ni limite (aucune limite de monde connue).
-export function creerGrille(colliders, { hauteurSol = null, limites = null } = {}) {
+// options.seulementLimites : (facultatif) vrai = la grille couvre SEULEMENT ce rectangle (un secteur) : les boîtes plus loin ne l'agrandissent
+//                      pas, et tout ce qui est dehors est hors grille. Pour une petite partie d'une très grande carte.
+export function creerGrille(colliders, { hauteurSol = null, limites = null, seulementLimites = false } = {}) {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -54,10 +56,12 @@ export function creerGrille(colliders, { hauteurSol = null, limites = null } = {
     if (!min || !max) continue;
     if (![min.x, min.y, min.z, max.x, max.y, max.z].every(Number.isFinite)) continue;
     // Les limites de la grille viennent de TOUTES les boîtes (le sol compte : il dit où finit le monde).
-    minX = Math.min(minX, min.x);
-    minZ = Math.min(minZ, min.z);
-    maxX = Math.max(maxX, max.x);
-    maxZ = Math.max(maxZ, max.z);
+    if (!(seulementLimites && Number.isFinite(minX))) {
+      minX = Math.min(minX, min.x);
+      minZ = Math.min(minZ, min.z);
+      maxX = Math.max(maxX, max.x);
+      maxZ = Math.max(maxZ, max.z);
+    }
     // Le sol (ou une bordure basse) et ce qui est au-dessus de la tête du bot ne gênent pas
     // (hauteurs mesurées depuis le terrain, au centre de la boîte).
     const base = sol((min.x + max.x) / 2, (min.z + max.z) / 2);
@@ -387,18 +391,23 @@ export function trouverChemin(grille, depart, arrivee) {
 // lireLimites   : (facultatif) fonction qui renvoie { minX, minZ, maxX, maxZ } : l'étendue de la carte.
 // recherchesParImage : nombre maximum de recherches de chemin par image, pour tous les bots ensemble
 //                      (une recherche prend quelques millisecondes : on les étale pour ne pas faire saccader le jeu).
+// lireLimites peut renvoyer { ..., strict: true } : la grille ne couvre alors que ce rectangle (secteur).
 export function creerNavigation(lireColliders, { recherchesParImage = 2, hauteurSol = null, lireLimites = null } = {}) {
   let grille = null;
+  let cle = ''; // les limites avec lesquelles la grille a été faite : si le secteur change, on la refait
   let liste = null; // la liste de boîtes avec laquelle la grille a été faite...
   let nombre = -1; // ...et sa taille à ce moment-là : si elle change, on refait la grille
   let restantes = recherchesParImage;
 
   function grilleAJour() {
     const colliders = lireColliders() ?? [];
-    if (colliders !== liste || colliders.length !== nombre) {
+    const limites = lireLimites ? lireLimites() : null;
+    const cleActuelle = limites ? `${limites.minX},${limites.maxX},${limites.minZ},${limites.maxZ},${limites.strict ? 1 : 0}` : '';
+    if (colliders !== liste || colliders.length !== nombre || cleActuelle !== cle) {
       liste = colliders;
       nombre = colliders.length;
-      grille = creerGrille(colliders, { hauteurSol, limites: lireLimites ? lireLimites() : null });
+      cle = cleActuelle;
+      grille = creerGrille(colliders, { hauteurSol, limites, seulementLimites: Boolean(limites?.strict) });
     }
     return grille;
   }

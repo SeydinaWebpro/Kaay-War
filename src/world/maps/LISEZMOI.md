@@ -53,3 +53,8 @@ await game.world.lancerMode('battle-royale')   // grande carte entière : world.
 // événement : game.events 'mode:lance' { mode, secteur, carte }
 ```
 - Les bots du classique doivent rester dans `world.secteur.limites` ; en Battle Royale, toute la carte (`world.demiTaille` = 240).
+
+## Secteurs de la grande carte (mise à jour)
+- `clairiere` : clairière plate au centre (provisoire), 16 apparitions.
+- `village` (NOUVEAU) : le village du pack à sa disposition d'origine, sur un plateau plat de 168 x 124 m centré en (-105, 240) (`secteur-village.js`, positions dans `modeles.js`). Maisons, boutiques et granges praticables ; 16 apparitions (8 par camp, 134 m entre les camps) ; 26 points de butin. Le mode classique tire UN secteur au hasard parmi ceux qui ont `modes: ['classique']`.
+- Nature : arbres photos (`arbre_*.png`), buissons (`herbe_*.png`), rochers (`roche_*.png`), foin, route (`route_z.jpg`), rivière traversable. Les images sont dans `public/models/private/textures/` (jamais sur GitHub).

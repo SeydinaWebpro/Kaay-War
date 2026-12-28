@@ -2,7 +2,7 @@
 // Les fichiers sont chargés seulement quand on en a besoin (import dynamique) : moins de mémoire.
 export const CARTES_INFOS = [
   { id: 'monde', nom: 'Grande Carte', description: 'Île de 1 km environ, terrain vierge : collines, forêt naturelle, plages. Les secteurs (conteneurs, village, villes) seront ajoutés un par un.', modes: ['battle-royale', 'classique'], demiTaille: 500, disponible: true,
-    secteurs: [{ id: 'clairiere', nom: 'Clairière', modes: ['classique'], limites: { minX: -70, maxX: 70, minZ: -70, maxZ: 70 } }] },
+    secteurs: [{ id: 'clairiere', nom: 'Clairière', modes: ['classique'], limites: { minX: -70, maxX: 70, minZ: -70, maxZ: 70 } }, { id: 'village', nom: 'Village', modes: ['classique'], limites: { minX: -189, maxX: -21, minZ: 178, maxZ: 302 } }] },
   { id: 'ile', nom: 'Grande Île', description: 'Grand terrain de 380 m : ville au centre, forêt, port, base militaire, ferme et rivière (carte de référence).', modes: ['battle-royale'], demiTaille: 190, disponible: true },
   { id: 'ile-verte', nom: 'Île Verte', description: 'Prairies, collines douces, lac et sentier de terre : 6 zones à butin (ferme, colline, lac, bois, ruines, port).', modes: ['battle-royale'], demiTaille: 190, disponible: true },
 ];
