@@ -38,13 +38,20 @@ import { MODES, urlImage, lancerLeMode } from './choixMatch.js';
 export const TOUCHES = [
   ['ZQSD', 'marcher'],
   ['Maj', 'courir'],
-  ['Espace', 'sauter'],
+  ['Espace', 'sauter (et sauter de l’avion, ouvrir le parachute)'],
   ['C', 's’accroupir'],
   ['Clic gauche', 'tirer'],
   ['Clic droit', 'viser'],
   ['R', 'recharger'],
   ['E', 'ramasser'],
   ['1 et 2', 'changer d’arme'],
+  ['V', 'coup de mêlée'],
+  ['F', 'lancer une grenade'],
+  ['Tab', 'ouvrir le sac'],
+  ['H', 'utiliser un kit de soin'],
+  ['G', 'utiliser un lot de munitions'],
+  ['M', 'ouvrir la carte'],
+  ['F9', 'changer la qualité (Basse, Moyenne, Haute)'],
   ['Entrée', 'rejouer après la mort'],
 ];
 
