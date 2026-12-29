@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { createAvion } from '../avion.js';
 import { createLargages } from '../largages.js';
 import { construireVillage, VILLAGE } from './secteur-village.js';
+import { construirePort, PORT } from './secteur-port.js';
+const INDUS = PORT;
 import { creerAmbiance, aleatoire, lisse, chargerTexture, solide } from './outils.js';
 
 const H = 500;                     // demi-taille jouable (carte de 1 km)
@@ -76,11 +78,18 @@ function hauteurSansRoute(x, z) {
   return { h: h > cible ? h * (1 - w) + cible * w : h, dr: r.d };
 }
 export const hauteurNaturelle = (x, z) => hauteurSansRoute(x, z).h;
-const dansVillage = (x, z, m = 0) => Math.abs(x - VILLAGE.cx) < VILLAGE.demiX + m && Math.abs(z - VILLAGE.cz) < VILLAGE.demiZ + m;
+const dansVillage = (x, z, m = 0) => [VILLAGE, INDUS].some((P) => Math.abs(x - P.cx) < P.demiX + m && Math.abs(z - P.cz) < P.demiZ + m);
 // plateau plat du village : rectangle de niveau constant + 30 m de raccord
 function plateauVillage(x, z, h) {
-  const dd = Math.hypot(Math.max(0, Math.abs(x - VILLAGE.cx) - VILLAGE.demiX), Math.max(0, Math.abs(z - VILLAGE.cz) - VILLAGE.demiZ)), w = 1 - lisse(0, 30, dd);
-  return w > 0 ? h * (1 - w) + VILLAGE.niveau * w : h;
+  for (const P of [VILLAGE, INDUS]) {
+    const dd = Math.hypot(Math.max(0, Math.abs(x - P.cx) - P.demiX), Math.max(0, Math.abs(z - P.cz) - P.demiZ)), w = 1 - lisse(0, 30, dd);
+    if (w > 0) h = h * (1 - w) + P.niveau * w;
+  }
+  {   // bassin du port : l'eau profonde devant le quai (bord vertical à lx = -65, habillé par le mur de quai)
+    const lx = x - PORT.cx, lz = z - PORT.cz;
+    if (lx < -64 && Math.abs(lz) < PORT.demiZ + 14) { const w = lisse(0, 4, -64 - lx) * (1 - lisse(0, 14, Math.abs(lz) - PORT.demiZ)); h = h * (1 - w) - 4.5 * w; }
+  }
+  return h;
 }
 export function hauteur(x, z) {
   const { h, dr } = hauteurSansRoute(x, z);
@@ -222,6 +231,7 @@ export function construire(ctx) {
 
   // --- secteur 2 : le village du pack ---
   const village = construireVillage(ctx, rand);
+  const indus = construirePort(ctx, rand);
 
   // --- apparitions (classique) : 8 par camp, face à face dans la clairière centrale, 70 m d'écart ---
   const spawnPoints = [], apparitions = [];
@@ -232,12 +242,13 @@ export function construire(ctx) {
   const pointsButin = [], zonesButin = [{ x: 0, z: 0, rayon: 20, nom: 'Clairière' }];
   for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2, x = Math.cos(a) * 12, z = Math.sin(a) * 12; pointsButin.push({ x: Math.round(x * 10) / 10, y: Math.round(hauteur(x, z) * 10) / 10, z: Math.round(z * 10) / 10, zone: 'Clairière' }); }
 
-  zonesButin.push(...village.zonesButin); pointsButin.push(...village.pointsButin);
+  zonesButin.push(...village.zonesButin, ...indus.zonesButin); pointsButin.push(...village.pointsButin, ...indus.pointsButin);
   const avion = createAvion(jeuCarte, H);
   const largages = createLargages(jeuCarte, avion, colliders, ctx.collision);
   const secteurs = [
     { id: 'clairiere', nom: 'Clairière', modes: ['classique'], limites: { minX: -70, maxX: 70, minZ: -70, maxZ: 70 }, apparitions },
     { id: 'village', nom: 'Village', modes: ['classique'], limites: { minX: VILLAGE.cx - VILLAGE.demiX, maxX: VILLAGE.cx + VILLAGE.demiX, minZ: VILLAGE.cz - VILLAGE.demiZ, maxZ: VILLAGE.cz + VILLAGE.demiZ }, apparitions: village.apparitions },
+    { id: 'port', nom: 'Port', modes: ['classique'], limites: { minX: PORT.cx - 66, maxX: PORT.cx + 66, minZ: PORT.cz - 62, maxZ: PORT.cz + 62 }, apparitions: indus.apparitions },
   ];
   return {
     spawnPoints, avion, largages,

@@ -1,55 +1,91 @@
-// Les deux modes proposés dans l'accueil. Ce fichier ne contient que les DONNÉES et les règles de lancement ; l'écran est dans menus.js.
-//
-// Décision de l'utilisateur : il n'y a plus qu'UNE SEULE grande carte, sans choix pour le joueur. L'écran d'accueil affiche donc
-// deux grandes cartes-images, côte à côte :
-//   « Classe Squad »   (mode 'classique')      : deux équipes face à face, dans un secteur de la carte tiré au hasard par le monde
-//   « Bataille Royale » (mode 'battle-royale') : toute la carte, avion, largages
-// Au clic, le menu appelle seulement  await game.world.lancerMode(id)  (Claude B) : le monde charge la carte et prépare le mode
-// (world.secteur.limites et world.spawnPoints pour le Classique ; world.demiTaille, world.avion et world.largages pour la Bataille Royale).
-//
-// Les images de fond sont PRIVÉES (jamais sur GitHub, règle de l'administrateur) : public/models/private/images/. Si une image
-// manque, la carte garde son fond sombre.
+// Les modes et les cartes proposés dans l'accueil (PLAN_MAPS.md). Ce fichier ne contient que les DONNÉES et les règles
+// de choix ; l'écran est dans menus.js.
+// `disponible` (mode) : le mode existe vraiment dans le jeu. On peut regarder et choisir un mode ou une carte pas encore
+// faits, mais « Jouer » reste éteint (marqué « Bientôt ») : on ne fait pas semblant.
 
+// description : null = le texte est construit par l'écran avec les vraies règles du mode (voir menus.js)
 export const MODES = [
   {
-    id: 'classique',
-    nom: 'Classe Squad',
-    description: 'Deux équipes face à face dans un secteur de la carte, tiré au hasard.',
-    image: 'menu_classique.jpg',
+    id: 'battle-royale',
+    nom: 'Battle Royale',
+    description: 'Saute de l’avion, trouve du butin et reste dans la zone qui rétrécit. Le dernier en vie gagne.',
+    disponible: false,
   },
   {
-    id: 'battle-royale',
-    nom: 'Bataille Royale',
-    description: 'Saute de l’avion sur toute la carte, trouve du butin et survis.',
-    image: 'menu_battle_royale.jpg',
+    id: 'classique',
+    nom: 'Classique / Escouade',
+    description: 'Deux équipes : toi et tes alliés contre les ennemis. Tu réapparais après chaque mort.',
+    disponible: false,
+  },
+  {
+    id: 'entrainement',
+    nom: 'Entraînement',
+    description: null,
+    disponible: true,
   },
 ];
 
-export const DOSSIER_IMAGES = 'models/private/images/';
+// Les cartes (ids = ceux de PLAN_MAPS.md ; 'ile' est la Grande Île actuelle, gardée comme carte de référence).
+// `modes` : les modes que la carte propose (l'entraînement, des vagues de bots, marche partout où le monde donne des world.spawnPoints).
+export const CARTES_PREVUES = [
+  {
+    id: 'ile',
+    nom: 'Grande Île',
+    description: 'La carte de référence : ville, forêt, port, base militaire, ferme et lac (380 m).',
+    modes: ['entrainement', 'classique', 'battle-royale'],
+  },
+  {
+    id: 'ile-verte',
+    nom: 'Île Verte',
+    description: 'Nature, collines douces, lac, fermes et ruines (380 m).',
+    modes: ['entrainement', 'battle-royale'],
+  },
+  {
+    id: 'village',
+    nom: 'Village',
+    description: 'Maisons low-poly autour d’une place centrale, ruelles et champs (160 m).',
+    modes: ['entrainement', 'classique', 'battle-royale'],
+  },
+  {
+    id: 'robot-blocs',
+    nom: 'Robot Blocs',
+    description: 'Arène urbaine : grande structure à deux étages, couverts bas et passerelles (120 m).',
+    modes: ['entrainement', 'classique'],
+  },
+  {
+    id: 'robot-ville',
+    nom: 'Robot Ville',
+    description: 'Arène de 120 m entourée d’un horizon de vrais gratte-ciel : place centrale, bases de tireur et couverts.',
+    modes: ['entrainement', 'classique'],
+  },
+  {
+    id: 'rue-stylisee',
+    nom: 'Rue Stylisée',
+    description: 'Une longue rue en croix : magasins, voitures comme couverts et ruelles (140 m).',
+    modes: ['entrainement', 'classique'],
+  },
+];
 
-// Vite met son adresse de base dans import.meta.env.BASE_URL ('/' par défaut) ; hors de Vite (tests), c'est '/'.
-export function baseVite() {
-  try {
-    return import.meta.env?.BASE_URL ?? '/';
-  } catch {
-    return '/';
-  }
+export const MODE_PAR_DEFAUT = MODES.find((m) => m.disponible).id; // le premier qui se joue vraiment
+export const CARTE_PAR_DEFAUT = 'ile';
+
+// Les cartes que le jeu peut jouer MAINTENANT : celle qui est chargée dans le monde (world.carte.id si B l'a fait, sinon la
+// Grande Île actuelle). Quand B livrera world.chargerCarte(id), les autres ids de window.CARTES s'ajouteront ici.
+// CORRECTION (Claude A) : B a livré world.chargerCarte(id) et world.cartes : toutes les cartes que le monde sait construire sont jouables
+// (le menu demande la carte au monde en cliquant sur « Jouer »). Sans monde (tests), seule la Grande Île.
+export function idsCartesDisponibles(game) {
+  const liste = game?.world?.cartes;
+  const ids = Array.isArray(liste) ? liste.map((c) => c.id).filter((id) => typeof id === 'string') : [];
+  const courante = game?.world?.carte?.id;
+  if (typeof courante === 'string') ids.push(courante);
+  if (!ids.length) ids.push(CARTE_PAR_DEFAUT);
+  return new Set(ids);
 }
 
-// L'adresse de l'image de fond d'un mode (le dossier public/ de Vite est servi à la racine)
-export function urlImage(mode, base = baseVite()) {
-  return `${base.endsWith('/') ? base : `${base}/`}${DOSSIER_IMAGES}${mode.image}`;
-}
-
-// Lance le mode : le monde de B charge la carte (et tire le secteur pour le Classique). Renvoie { repli }.
-//   repli: true  = le monde n'a pas encore lancerMode (B ne l'a pas encore livré) : on joue sur la carte déjà chargée, comme avant.
-// Si lancerMode échoue, l'erreur remonte : l'écran l'affiche et laisse réessayer.
-export async function lancerLeMode(game, id) {
-  const monde = game?.world;
-  if (typeof monde?.lancerMode === 'function') {
-    await monde.lancerMode(id);
-    return { repli: false };
-  }
-  console.info('Le monde n’a pas encore lancerMode (B) : le mode', id, 'se joue sur la carte déjà chargée.');
-  return { repli: true };
+// Peut-on lancer ce mode sur cette carte ? { ok, bouton (le texte du bouton), raison (pourquoi pas) }
+export function verifierChoix({ mode, carte, disponibles }) {
+  if (!mode?.disponible) return { ok: false, bouton: 'Bientôt', raison: 'Ce mode n’est pas encore jouable.' };
+  if (!disponibles?.has(carte?.id)) return { ok: false, bouton: 'Bientôt', raison: 'Cette carte n’est pas encore prête.' };
+  if (!carte.modes.includes(mode.id)) return { ok: false, bouton: 'Indisponible', raison: 'Cette carte ne propose pas ce mode.' };
+  return { ok: true, bouton: 'Jouer', raison: '' };
 }
