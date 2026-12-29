@@ -214,12 +214,12 @@ export function construireDecor(scene, { photo = false } = {}) {
 
   // --- Lumières : un contre-jour chaud (le soleil), un reflet turquoise sur le devant, de la lumière douce du ciel ---
   {
-    const ciel = new THREE.HemisphereLight(0x8fa3a8, 0x10161a, 0.9);
-    const soleil = new THREE.DirectionalLight(0xffd9a0, 2.6);
+    const ciel = new THREE.HemisphereLight(0x9a8cc8, 0x140a26, 0.9);
+    const soleil = new THREE.DirectionalLight(0xb98cff, 2.4);
     soleil.position.set(5, 5, -6);
-    const reflet = new THREE.DirectionalLight(0x7fe0d6, 0.9);
+    const reflet = new THREE.DirectionalLight(0xc77dff, 1.0);
     reflet.position.set(-4, 2, 5);
-    const visage = new THREE.DirectionalLight(0xdfe9ee, 0.8);
+    const visage = new THREE.DirectionalLight(0xe6dcff, 0.8);
     visage.position.set(1.5, 3, 6);
     racine.add(ciel, soleil, reflet, visage);
   }
@@ -251,7 +251,7 @@ export function construireDecor(scene, { photo = false } = {}) {
 
   // --- Sous les pieds : une zone claire discrète et une ombre de contact (le personnage se tient à l'origine) ---
   {
-    const zone = textureRadiale(256, [[0, 'rgba(53, 214, 200, 0.22)'], [0.5, 'rgba(53, 214, 200, 0.07)'], [1, 'rgba(53, 214, 200, 0)']]);
+    const zone = textureRadiale(256, [[0, 'rgba(176, 96, 255, 0.34)'], [0.5, 'rgba(150, 80, 240, 0.12)'], [1, 'rgba(150, 80, 240, 0)']]);
     const ombre = textureRadiale(128, [[0, 'rgba(0, 0, 0, 0.6)'], [0.6, 'rgba(0, 0, 0, 0.25)'], [1, 'rgba(0, 0, 0, 0)']]);
     if (zone) {
       const m = new THREE.Mesh(garder(new THREE.CircleGeometry(2.4, 48)), garder(new THREE.MeshBasicMaterial({ map: garder(zone), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
@@ -280,7 +280,7 @@ export function construireDecor(scene, { photo = false } = {}) {
       for (const [x, y, z, largeur, opacite] of placer) {
         const m = new THREE.Mesh(
           garder(new THREE.PlaneGeometry(largeur, largeur * 0.32)),
-          garder(new THREE.MeshBasicMaterial({ map: nuage, transparent: true, opacity: opacite, depthWrite: false, fog: false, color: 0xa4b8b8 })),
+          garder(new THREE.MeshBasicMaterial({ map: nuage, transparent: true, opacity: opacite, depthWrite: false, fog: false, color: 0x9b6fe0 })),
         );
         m.position.set(x, y, z);
         m.renderOrder = 1;
@@ -305,7 +305,7 @@ export function construireDecor(scene, { photo = false } = {}) {
       geometrie.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       const points = new THREE.Points(
         geometrie,
-        garder(new THREE.PointsMaterial({ map: garder(grain), size: 0.05, color: 0xe6d3a0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
+        garder(new THREE.PointsMaterial({ map: garder(grain), size: 0.05, color: 0xd6b8ff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
       );
       points.frustumCulled = false;
       racine.add(points);
