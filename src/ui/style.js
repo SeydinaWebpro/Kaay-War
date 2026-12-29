@@ -125,25 +125,23 @@ export const CSS = `
   position: absolute; inset: 0; overflow: hidden;
   background: radial-gradient(ellipse at 30% 62%, #34454B 0%, #1E2A30 38%, #11171B 72%, #0B0F12 100%);
 }
-/* La photo du monument, ENTIÈRE (jamais agrandie ni rognée en hauteur) : le cadre fait toute la hauteur de l'écran, le monument est au centre,
-   les bords de la photo fondent dans le fond. Noir et blanc, teinté d'un dégradé turquoise (gauche) vers sable (droite), sous le personnage. */
+/* L'image de fond : plein écran en 16:9 (elle déborde au lieu de s'étirer), le monument à droite. La brume glisse par-dessus (CSS, très léger pour la carte
+   graphique : seulement des déplacements) : une bande de nuages et une bande de brume basse, de gauche à droite, vues à travers un masque FIXE. */
 .kw-fond-photo { position: absolute; inset: 0; overflow: hidden; }
-.kw-fond-cadre {
-  position: absolute; top: 0; height: 100%; aspect-ratio: 600 / 399; left: 52%; transform: translateX(-70%);
-  isolation: isolate;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
-}
+.kw-fond-scene { position: absolute; left: 50%; top: 50%; width: max(100%, 177.78vh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
 .kw-fond-image {
-  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  filter: grayscale(1) brightness(0.85) contrast(1.1);
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; pointer-events: none;
   opacity: 0; transition: opacity 0.3s ease-out;
 }
 .kw-fond-image.kw-charge { opacity: 1; }
-.kw-fond-duo {
-  position: absolute; inset: 0; mix-blend-mode: color; opacity: 0.8;
-  background: linear-gradient(90deg, var(--kw-turquoise) 10%, var(--kw-acier-clair) 52%, var(--kw-sable) 100%);
+.kw-brume-zone { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.kw-brume-bande {
+  position: absolute; top: 0; left: 0; width: 200%; height: 100%; background-repeat: repeat-x; background-size: 50% 100%;
+  will-change: transform; animation: kw-brume-glisse 83s linear infinite;
 }
+.kw-brume-nuages { opacity: 0.105; }
+.kw-brume-basse { animation-duration: 116s; }
+@keyframes kw-brume-glisse { from { transform: translateX(-50%); } to { transform: translateX(0); } }
 .kw-lobby-toile { position: absolute; inset: 0; display: block; width: 100%; height: 100%; animation: kw-apparition 0.6s ease-out; }
 .kw-fond-teinte {
   position: absolute; inset: 0; pointer-events: none;
@@ -314,6 +312,7 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .kw-ecran, .kw-vue-lobby, .kw-colonne .kw-bouton-principal, .kw-lobby-toile { animation: none; }
   .kw-fond-image { transition: none; }
+  .kw-brume-bande { animation: none; }
   .kw-mode-ligne, .kw-mode-item, .kw-carte-choix { transition: none; }
   .kw-bouton, .kw-nav-lien, .kw-nav-lien::after, .kw-bandeau { transition: none; }
 }

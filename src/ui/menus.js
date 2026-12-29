@@ -67,16 +67,10 @@ const TAILLE_PLAN = 168; // pixels du dessin du plan (affiché à 84 px : net su
 // game          : l'objet game du jeu (pause, resume, paused, player, world, events)
 // terminerPartie: fonction qui termine la partie en cours (le mode de jeu : mode.stop())
 // etatPartie    : fonction qui renvoie l'état du mode de jeu ({ resultat, totalVagues, ... }, voir getState() dans modes/waves.js)
-// La photo de fond. Elle n'est PAS dans le dépôt (règle de l'administrateur : aucune image sous licence sur GitHub, voir
-// CONTACT_ADMIN.md). Si le fichier fond-accueil.jpg est posé à côté de ce module sur ton PC, Vite le trouve et donne son
-// adresse ; sinon (ou hors de Vite, comme dans les tests) il n'y a pas de photo et le dégradé reste.
-function chercherPhoto() {
-  try {
-    return Object.values(import.meta.glob('./fond-accueil.jpg', { query: '?url', import: 'default', eager: true }))[0] ?? null;
-  } catch {
-    return null;
-  }
-}
+// Le fond de l'accueil (dessin du Monument de la Renaissance africaine, 16:9) et sa brume animée, dans src/ui/lobby/.
+// Les adresses sont calculées par Vite (new URL ... import.meta.url) ; hors de Vite (tests) elles restent de simples adresses de fichiers.
+const adresse = (nom) => { try { return new URL(`./lobby/${nom}`, import.meta.url).href; } catch { return null; } };
+function chercherPhoto() { return adresse('fond.png'); }
 
 export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = chercherPhoto() }) {
   injecterStyles();
@@ -117,17 +111,25 @@ export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = cherc
   // --- Le fond : un dégradé (CSS), le décor 3D dedans, puis des voiles qui fondent le tout ---
   const fond = element('div', 'kw-fond', '');
   fond.setAttribute('aria-hidden', 'true');
-  // La photo du monument (si elle est là, voir chercherPhoto) : elle apparaît en fondu quand elle est chargée ; sinon le dégradé reste
+  // L'image de fond plein écran, jamais déformée (elle déborde au lieu de s'étirer) ; la brume est dessinée par-dessus en CSS :
+  // deux bandes (nuages / brume basse) qui glissent lentement de gauche à droite, vues à travers un masque fixe qui protège le monument et le sol.
   if (urlPhoto) {
     const photo = element('div', 'kw-fond-photo', '');
+    const scene = element('div', 'kw-fond-scene', '');
     const image = element('img', 'kw-fond-image', '');
     image.alt = '';
+    image.draggable = false;
     image.addEventListener('load', () => { image.className = 'kw-fond-image kw-charge'; });
     image.addEventListener('error', () => { photo.style.display = 'none'; });
     image.src = urlPhoto;
-    const cadre = element('div', 'kw-fond-cadre', ''); // le cadre de la photo : la teinte doit couvrir la photo et rien d'autre
-    cadre.append(image, element('div', 'kw-fond-duo', ''));
-    photo.append(cadre);
+    scene.append(image);
+    const brume = (classe, masque, texture) => {
+      const zone = element('div', 'kw-brume-zone', `-webkit-mask-image:url("${adresse(masque)}");mask-image:url("${adresse(masque)}");`);
+      zone.append(element('div', `kw-brume-bande ${classe}`, `background-image:url("${adresse(texture)}");`));
+      return zone;
+    };
+    scene.append(brume('kw-brume-nuages', 'masque-ciel.png', 'nuages.png'), brume('kw-brume-basse', 'masque-brume.png', 'brume.png'));
+    photo.append(scene);
     fond.append(photo);
   }
   let lobby = null;
