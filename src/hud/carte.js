@@ -6,7 +6,12 @@
 // Ce fichier ne dessine que ce que le monde expose déjà (game.world.colliders). Les noms de zones et le lac viennent de
 // game.world.carte s'il existe (voir CONTRACT.md), sinon des valeurs par défaut qui décrivent la Grande Île actuelle.
 
+// REFONTE (étape 57) : la carte est dessinée d'après le VRAI terrain (world.hauteurSol) : océan, plages, île, eau intérieure (rivières, bassin du port),
+// routes (world.carte.routes), bâtiments vus de loin (boîtes du monde), et seulement les noms des grands lieux (Village, Port...).
+// Plus d'armes, de munitions, de trousses ni de quadrillage sur la carte.
 export const REPERES_MAX = 1;
+export const NIVEAU_MER = -0.6;     // la mer et les rivières : sous ce niveau (le plan d'eau de B est à -0,6 m)
+const FOND_N = 256;                 // le terrain est calculé une fois sur une grille de 256 x 256 (~0,4 s), puis gardé
 const ECHELLE_MAX = 10;        // pixels par mètre au zoom maximum
 const SEUIL_GLISSER = 4;       // pixels : en dessous, c'est un clic ; au-dessus, un déplacement
 const LARGEUR_CSS = '50vw'; // la moitié de l'écran, en bas à droite : le monde reste visible autour
@@ -23,6 +28,59 @@ const ZONES_PAR_DEFAUT = [
   { nom: 'Ferme et village', x: -150, z: 30 },
 ];
 const LAC_PAR_DEFAUT = { x: -130, z: 140, rayon: 48 };
+
+// ---- Terrain vu de dessus (pur, testé) ----
+const melange = (a, b, t) => Math.round(a + (b - a) * t);
+// Couleur d'une case de terrain : h = hauteur (m), ombre = -1..1 (pente éclairée depuis le nord-ouest). null = pleine mer (on laisse l'océan).
+export function couleurTerrain(h, ombre = 0, rive = true) {
+  let r, g, b;
+  if (h < NIVEAU_MER - 1.4) return null;                          // eau profonde : c'est l'océan
+  if (h < NIVEAU_MER) { r = 47; g = 120; b = 168; }              // eau peu profonde : rivière, bord de mer, bassin du port
+  else if (rive && h < 1.0) { r = 214; g = 200; b = 150; }       // plage : seulement le long de l'eau
+  else { const t = Math.min(1, Math.max(0, h - 0.35) / 14); r = melange(132, 86, t); g = melange(168, 124, t); b = melange(88, 66, t); }   // prairie -> collines
+  const k = 1 + ombre * 0.22;
+  return `rgb(${Math.max(0, Math.min(255, Math.round(r * k)))},${Math.max(0, Math.min(255, Math.round(g * k)))},${Math.max(0, Math.min(255, Math.round(b * k)))})`;
+}
+// Calcule la grille des hauteurs : { n, pas, h: Float32Array((n+1)^2), minX, minZ, mer: nombre de cases d'eau, terre }
+export function echantillonnerTerrain(hauteurFn, bornes, n = FOND_N) {
+  const h = new Float32Array((n + 1) * (n + 1));
+  const pasX = (bornes.maxX - bornes.minX) / n, pasZ = (bornes.maxZ - bornes.minZ) / n;
+  let eau = 0, terre = 0;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const v = hauteurFn(bornes.minX + i * pasX, bornes.minZ + j * pasZ);
+    h[j * (n + 1) + i] = Number.isFinite(v) ? v : 0;
+    if (v < NIVEAU_MER) eau++; else terre++;
+  }
+  return { n, pasX, pasZ, h, minX: bornes.minX, minZ: bornes.minZ, eau, terre };
+}
+// Cases proches de l'eau (à `rayon` cases ou moins, en rond) : le sable n'existe que là.
+export function pochesProchesEau(t, rayon = 6) {
+  const W = t.n + 1, r = new Uint8Array(W * W), dec = [];
+  for (let dj = -rayon; dj <= rayon; dj++) for (let di = -rayon; di <= rayon; di++) if (di * di + dj * dj <= rayon * rayon) dec.push([di, dj]);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    if (!(t.h[j * W + i] < NIVEAU_MER)) continue;
+    for (const [di, dj] of dec) { const x = i + di, y = j + dj; if (x >= 0 && x < W && y >= 0 && y < W) r[y * W + x] = 1; }   // un disque autour de chaque case d'eau
+  }
+  return r;
+}
+// Y a-t-il une vraie mer (donc une forme d'île à montrer) ? Les arènes plates : non, on garde un simple carré.
+export const aUneMer = (t) => t.eau > t.n * 4;
+// Noms des grands lieux : les « secteurs » (Village, Port...) s'ils existent, sinon les zones de la carte, nettoyées (« Port : entrepôt » -> « Port »,
+// « Bâtiment 3 » -> « Bâtiment »), sans doublon proche.
+export function lieuxAffiches(carte, zonesParDefaut = []) {
+  const brut = [];
+  if (Array.isArray(carte?.secteurs) && carte.secteurs.length) {
+    for (const q of carte.secteurs) { const l = q.limites; if (l) brut.push({ nom: q.nom, x: (l.minX + l.maxX) / 2, z: (l.minZ + l.maxZ) / 2 }); }
+  } else for (const z of (carte?.zones ?? zonesParDefaut)) brut.push({ nom: z.nom, x: z.x, z: z.z });
+  const propres = [];
+  for (const l of brut) {
+    const nom = String(l.nom ?? '').split(/\s*:\s*/)[0].replace(/\s+\d+$/, '').trim();
+    if (!nom) continue;
+    if (propres.some((p) => p.nom === nom && Math.hypot(p.x - l.x, p.z - l.z) < 120)) continue;
+    propres.push({ nom, x: l.x, z: l.z });
+  }
+  return propres;
+}
 
 // ---- Maths de la vue (pures, testées) ----
 // vue = { cx, cz, echelle, largeur, hauteur } : (cx, cz) = point du monde au centre de l'écran, echelle = pixels par mètre
@@ -62,8 +120,9 @@ export function basculerRepere(reperes, vue, px, py) {
 
 export function createCarte(game) {
   const reperes = []; // { x, z } dans le monde
-  const afficher = { trousses: true, caisses: true, armes: true, largages: true }; // objets montrés sur la carte
-  let objets = { trousses: [], caisses: [], armes: [], largages: [] };
+  let objets = { largages: [] }; // seules les caisses larguées (Bataille Royale) restent sur la carte
+  let fond = null;        // { cle, toile } : le terrain dessiné une fois (canvas), ou null (arène plate : carré uni)
+  let batiments = [];     // [{ x0, z0, w, p }] : bâtiments vus de loin, triés une fois à l'ouverture
   let ouverte = false;
   let canvas = null;
   let ctx = null;
@@ -77,7 +136,7 @@ export function createCarte(game) {
   let appui = null; // { px, py, cx, cz, glisse }
 
   const monde = () => game.world ?? {};
-  game?.events?.on?.('carte:chargee', () => { reperes.length = 0; }); // un repère posé sur l'ancienne carte n'a plus de sens
+  game?.events?.on?.('carte:chargee', () => { reperes.length = 0; fond = null; }); // un repère posé sur l'ancienne carte n'a plus de sens ; le terrain change
   const zones = () => monde().carte?.zones ?? ZONES_PAR_DEFAUT;
   const lac = () => monde().carte?.lac ?? LAC_PAR_DEFAUT;
 
@@ -94,6 +153,40 @@ export function createCarte(game) {
     }
     // Les murs invisibles sont ajoutés autour de l'île : on garde un petit contour d'océan
     bornes = { minX, maxX, minZ, maxZ };
+  }
+
+  // Le terrain vu de dessus, dans un canvas gardé en mémoire (une fois par carte)
+  function preparerFond() {
+    const cle = `${monde().carte?.id ?? '?'}|${bornes.maxX}|${bornes.maxZ}`;
+    if (fond && fond.cle === cle) return;
+    fond = { cle, toile: null };
+    const hf = monde().hauteurSol;
+    if (typeof hf !== 'function' || !document.createElement) return;
+    const t = echantillonnerTerrain((x, z) => hf(x, z), bornes);
+    if (!aUneMer(t)) return;                                 // arène plate : pas de forme d'île
+    const toile = document.createElement('canvas');
+    toile.width = t.n; toile.height = t.n;
+    const c = toile.getContext ? toile.getContext('2d') : null;
+    if (!c) return;
+    const W = t.n + 1, at = (i, j) => t.h[Math.max(0, Math.min(t.n, j)) * W + Math.max(0, Math.min(t.n, i))];
+    const pres = pochesProchesEau(t);
+    for (let j = 0; j < t.n; j++) for (let i = 0; i < t.n; i++) {
+      const h = at(i, j), ombre = Math.max(-1, Math.min(1, (at(i - 3, j - 3) - at(i + 3, j + 3)) * 0.05));   // relief lissé : pas de rayures
+      const col = couleurTerrain(h, h < NIVEAU_MER ? 0 : ombre, pres[j * W + i] === 1);
+      if (!col) continue;
+      c.fillStyle = col; c.fillRect(i, j, 1, 1);
+    }
+    fond.toile = toile;
+  }
+  function preparerBatiments() {
+    batiments = [];
+    for (const b of monde().colliders ?? []) {
+      const w = b.max.x - b.min.x, p = b.max.z - b.min.z, ht = b.max.y - b.min.y;
+      if (w > 100 || p > 100) continue;                      // les murs invisibles autour de la carte
+      if (w < 2.4 && p < 2.4) continue;                      // arbres, rochers, poteaux : on ne les montre pas
+      if (ht < 1.8 && w < 5 && p < 5) continue;              // petites caisses
+      batiments.push({ x0: b.min.x, z0: b.min.z, w, p });
+    }
   }
 
   function construire() {
@@ -174,60 +267,58 @@ export function createCarte(game) {
     ctx.clearRect(0, 0, vue.largeur, vue.hauteur);
     const e = vue.echelle;
     const [x0, y0] = mondeVersEcran(vue, bornes.minX, bornes.minZ);
-    // Océan, puis l'île
-    ctx.fillStyle = '#17435f';
+    // Océan, puis l'île (sa forme = le vrai terrain), les routes, les bâtiments, les noms
+    ctx.fillStyle = '#1c4f6b';
     ctx.fillRect(0, 0, vue.largeur, vue.hauteur);
-    ctx.fillStyle = '#6f9a54';
-    ctx.fillRect(x0, y0, (bornes.maxX - bornes.minX) * e, (bornes.maxZ - bornes.minZ) * e);
-    // Lac
-    const l = lac();
-    if (l) {
-      const [lx, ly] = mondeVersEcran(vue, l.x, l.z);
-      ctx.fillStyle = '#2f78a8';
-      ctx.beginPath(); ctx.arc(lx, ly, l.rayon * e, 0, Math.PI * 2); ctx.fill();
+    const lgr = (bornes.maxX - bornes.minX) * e, hgt = (bornes.maxZ - bornes.minZ) * e;
+    if (fond?.toile) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(fond.toile, x0, y0, lgr, hgt);
+    } else {
+      ctx.fillStyle = '#6f9a54';
+      ctx.fillRect(x0, y0, lgr, hgt);
+      const l = lac();
+      if (l && l.rayon > 0) { const [lx, ly] = mondeVersEcran(vue, l.x, l.z); ctx.fillStyle = '#2f78a8'; ctx.beginPath(); ctx.arc(lx, ly, l.rayon * e, 0, Math.PI * 2); ctx.fill(); }
     }
-    // Quadrillage tous les 50 m
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = Math.ceil(bornes.minX / 50) * 50; x <= bornes.maxX; x += 50) { const [px] = mondeVersEcran(vue, x, 0); ctx.moveTo(px, y0); ctx.lineTo(px, y0 + (bornes.maxZ - bornes.minZ) * e); }
-    for (let z = Math.ceil(bornes.minZ / 50) * 50; z <= bornes.maxZ; z += 50) { const [, py] = mondeVersEcran(vue, 0, z); ctx.moveTo(x0, py); ctx.lineTo(x0 + (bornes.maxX - bornes.minX) * e, py); }
-    ctx.stroke();
-    // Obstacles : petites boîtes = arbres, rochers et véhicules ; grandes = bâtiments et murs
-    for (const b of monde().colliders ?? []) {
-      const w = b.max.x - b.min.x, p = b.max.z - b.min.z;
-      const [bx, by] = mondeVersEcran(vue, b.min.x, b.min.z);
-      if (bx > vue.largeur || by > vue.hauteur || bx + w * e < 0 || by + p * e < 0) continue;
-      if (w > 100 || p > 100) continue; // les murs invisibles autour de l'île
-      const petit = w < 2.2 && p < 2.2;
-      ctx.fillStyle = petit ? '#3d6a35' : '#9a9a9a';
-      ctx.fillRect(bx, by, Math.max(1.5, w * e), Math.max(1.5, p * e));
+    // Rivière(s) : points donnés par la carte (world.carte.riviere) reliés en un ruban d'eau
+    const rv = (monde().carte?.riviere ?? []).filter((p) => p.x >= bornes.minX && p.x <= bornes.maxX && p.z >= bornes.minZ && p.z <= bornes.maxZ);   // seulement ce qui est sur la carte
+    if (rv.length > 1) {
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2f78a8'; ctx.lineWidth = Math.max(3, (rv[0].largeur ?? 15) * 0.8 * e);
+      ctx.beginPath(); rv.forEach((p, i) => { const [px, py] = mondeVersEcran(vue, p.x, p.z); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.stroke();
     }
-    // Noms des zones
-    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-    for (const z of zones()) { const [zx, zy] = mondeVersEcran(vue, z.x, z.z); ctx.fillText(z.nom, zx, zy); }
+    // Routes : un trait clair bordé de sombre
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const r of monde().carte?.routes ?? []) {
+      const pts = r.points ?? r; if (!pts || pts.length < 2) continue;
+      const trace = () => { ctx.beginPath(); pts.forEach((p, i) => { const [px, py] = mondeVersEcran(vue, p[0] ?? p.x, p[1] ?? p.z); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.stroke(); };
+      const larg = Math.max(2.5, (r.largeur ?? 6) * e);
+      ctx.strokeStyle = 'rgba(40,36,30,0.85)'; ctx.lineWidth = larg + 2; trace();
+      ctx.strokeStyle = '#e4dcc6'; ctx.lineWidth = larg; trace();
+    }
+    // Bâtiments vus de loin : de petits rectangles gris
+    ctx.fillStyle = '#a39c8e'; ctx.strokeStyle = 'rgba(40,36,30,0.7)'; ctx.lineWidth = 1;
+    for (const bt of batiments) {
+      const [bx, by] = mondeVersEcran(vue, bt.x0, bt.z0);
+      const bw = Math.max(2, bt.w * e), bh = Math.max(2, bt.p * e);
+      if (bx > vue.largeur || by > vue.hauteur || bx + bw < 0 || by + bh < 0) continue;
+      ctx.fillRect(bx, by, bw, bh);
+      if (bw > 6 && bh > 6) ctx.strokeRect(bx, by, bw, bh);
+    }
+    // Noms des grands lieux
+    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
+    for (const z of lieuxAffiches(monde().carte, ZONES_PAR_DEFAUT)) { const [zx, zy] = mondeVersEcran(vue, z.x, z.z); ctx.fillText(z.nom, zx, zy); }
     ctx.shadowBlur = 0;
-    // Objets ramassables (trousses, caisses, armes) : ceux déjà pris sont grisés
-    const etiquette = e > 4;
-    const icone = (liste, dessin, texteFn) => {
-      for (const o of liste) {
-        const [ox, oy] = mondeVersEcran(vue, o.x, o.z);
-        if (ox < -10 || oy < -10 || ox > vue.largeur + 10 || oy > vue.hauteur + 10) continue;
-        ctx.globalAlpha = o.actif === false ? 0.35 : 1;
-        dessin(ox, oy);
-        if (etiquette && texteFn) {
-          ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
-          ctx.shadowColor = '#000'; ctx.shadowBlur = 3; ctx.fillText(texteFn(o), ox + 9, oy + 4); ctx.shadowBlur = 0;
-        }
-      }
+    // Caisses larguées (Bataille Royale) : un carré rouge avec une étoile
+    for (const o of objets.largages ?? []) {
+      const [ox, oy] = mondeVersEcran(vue, o.x, o.z);
+      if (ox < -10 || oy < -10 || ox > vue.largeur + 10 || oy > vue.hauteur + 10) continue;
+      ctx.globalAlpha = o.actif === false ? 0.35 : 1;
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#000'; ctx.fillStyle = '#c0281e';
+      ctx.fillRect(ox - 8, oy - 8, 16, 16); ctx.strokeRect(ox - 8, oy - 8, 16, 16);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', ox, oy + 4);
       ctx.globalAlpha = 1;
-    };
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#000';
-    if (afficher.armes) icone(objets.armes, (x, y) => { ctx.fillStyle = '#ff9a2e'; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }, (o) => o.nom);
-    if (afficher.caisses) icone(objets.caisses, (x, y) => { ctx.fillStyle = '#4f8a3c'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#ffd34d'; ctx.fillRect(x - 6, y - 1.5, 12, 3); }, () => 'Munitions');
-    // Caisses larguées : grand carré rouge avec une étoile blanche
-    if (afficher.largages) icone(objets.largages ?? [], (x, y) => { ctx.fillStyle = '#c0281e'; ctx.fillRect(x - 8, y - 8, 16, 16); ctx.strokeRect(x - 8, y - 8, 16, 16); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); }, () => 'Caisse larguée');
-    if (afficher.trousses) icone(objets.trousses, (x, y) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); ctx.fillStyle = '#d22'; ctx.fillRect(x - 1.5, y - 5, 3, 10); ctx.fillRect(x - 5, y - 1.5, 10, 3); }, () => 'Soins');
+    }
     // Repère : une épingle bleue + la distance depuis toi
     ctx.textAlign = 'left';
     reperes.forEach((r) => {
@@ -272,7 +363,9 @@ export function createCarte(game) {
     ajuster();
     const p = game.camera.position;
     joueur = { x: p.x, z: p.z, yaw: game.player?.look?.getYaw?.() ?? 0 };
-    objets = game.player?.objetsPourCarte?.() ?? { trousses: [], caisses: [], armes: [], largages: [] };
+    objets = { largages: game.player?.objetsPourCarte?.()?.largages ?? [] };
+    preparerFond();
+    preparerBatiments();
     vue.echelle = echelleMin;
     vue.cx = (bornes.minX + bornes.maxX) / 2;
     vue.cz = (bornes.minZ + bornes.maxZ) / 2;

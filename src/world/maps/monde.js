@@ -256,6 +256,7 @@ export function construire(ctx) {
       id: 'monde', nom: 'Grande Carte', demiTaille: H, modes: ['battle-royale', 'classique'],
       apparitions, secteurs, zonesButin, pointsButin, zonePrincipale: { x: 0, z: 0, rayon: 40 },
       zones: zonesButin.map((z) => ({ nom: z.nom, x: z.x, z: z.z })), lac: { x: 0, z: 0, rayon: 0 }, riviere: RIVIERE.filter((_, i) => i % 10 === 0).map(([x, z]) => ({ x, z, largeur: LARG_EAU * 2 })),
+      routes: [{ largeur: LARG_ROUTE, points: ROUTE }],   // (Claude A) la route principale : la carte M la dessine
     },
     update(dt) { if (courant) courant.offset.x -= dt * 0.12; ambiance.update(dt); avion.update(dt); largages.update(dt); },
   };
