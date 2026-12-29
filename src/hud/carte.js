@@ -319,6 +319,21 @@ export function createCarte(game) {
       ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', ox, oy + 4);
       ctx.globalAlpha = 1;
     }
+    // Bataille Royale : la route de l'avion (ligne en pointillés) et l'avion lui-même, pour choisir où sauter
+    const av = game.world?.avion;
+    if (av?.enVol && av.depart && av.arrivee) {
+      const [d1x, d1y] = mondeVersEcran(vue, av.depart.x, av.depart.z), [d2x, d2y] = mondeVersEcran(vue, av.arrivee.x, av.arrivee.z);
+      ctx.save();
+      ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.moveTo(d1x, d1y); ctx.lineTo(d2x, d2y); ctx.stroke();
+      ctx.setLineDash([]);
+      const [px, py] = mondeVersEcran(vue, av.position.x, av.position.z);
+      ctx.translate(px, py); ctx.rotate(Math.atan2(av.direction.z, av.direction.x) + Math.PI / 2);
+      ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;   // petit avion vu de dessus
+      ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(3, -4); ctx.lineTo(14, 3); ctx.lineTo(14, 6); ctx.lineTo(3, 3); ctx.lineTo(2, 11); ctx.lineTo(6, 14); ctx.lineTo(-6, 14); ctx.lineTo(-2, 11); ctx.lineTo(-3, 3); ctx.lineTo(-14, 6); ctx.lineTo(-14, 3); ctx.lineTo(-3, -4); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     // Repère : une épingle bleue + la distance depuis toi
     ctx.textAlign = 'left';
     reperes.forEach((r) => {
