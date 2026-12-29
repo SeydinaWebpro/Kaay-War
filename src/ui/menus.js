@@ -69,8 +69,16 @@ const TAILLE_PLAN = 168; // pixels du dessin du plan (affiché à 84 px : net su
 // etatPartie    : fonction qui renvoie l'état du mode de jeu ({ resultat, totalVagues, ... }, voir getState() dans modes/waves.js)
 // Le fond de l'accueil (dessin du Monument de la Renaissance africaine, 16:9) et sa brume animée, dans src/ui/lobby/.
 // Les adresses sont calculées par Vite (new URL ... import.meta.url) ; hors de Vite (tests) elles restent de simples adresses de fichiers.
-const adresse = (nom) => { try { return new URL(`./lobby/${nom}`, import.meta.url).href; } catch { return null; } };
-function chercherPhoto() { return adresse('fond.png'); }
+// (Chaque adresse est écrite en entier : c'est la forme que Vite sait suivre, aussi bien en test qu'une fois le site construit.)
+const adresses = {
+  'fond.png': new URL('./lobby/fond.png', import.meta.url).href,
+  'nuages.png': new URL('./lobby/nuages.png', import.meta.url).href,
+  'brume.png': new URL('./lobby/brume.png', import.meta.url).href,
+  'masque-ciel.png': new URL('./lobby/masque-ciel.png', import.meta.url).href,
+  'masque-brume.png': new URL('./lobby/masque-brume.png', import.meta.url).href,
+};
+const adresse = (nom) => adresses[nom];
+function chercherPhoto() { return adresses['fond.png']; }
 
 export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = chercherPhoto() }) {
   injecterStyles();
@@ -122,6 +130,7 @@ export function createMenus({ game, terminerPartie, etatPartie, urlPhoto = cherc
     image.addEventListener('load', () => { image.className = 'kw-fond-image kw-charge'; });
     image.addEventListener('error', () => { photo.style.display = 'none'; });
     image.src = urlPhoto;
+    if (image.complete && image.naturalWidth > 0) image.className = 'kw-fond-image kw-charge'; // déjà en cache : pas de 'load' à attendre
     scene.append(image);
     const brume = (classe, masque, texture) => {
       const zone = element('div', 'kw-brume-zone', `-webkit-mask-image:url("${adresse(masque)}");mask-image:url("${adresse(masque)}");`);
