@@ -81,8 +81,14 @@ export function createSky(game) {
   return {
     update(dt) {
       if (camera) {
+        // (Claude A) Le dôme doit TOUJOURS tenir dans la distance de vue de la caméra (camera.far, réglée par chaque carte : ~300 m) ; sinon il est coupé en
+        // cercle autour du centre de l'écran et on voit une énorme « bulle » bleue. On le rapetisse donc si besoin (invisible : il est à l'infini visuellement).
+        const rayon = Math.min(DOME_RADIUS, Number.isFinite(camera.far) ? camera.far * 0.95 : DOME_RADIUS);
+        dome.scale.setScalar(rayon / DOME_RADIUS);
         dome.position.copy(camera.position);
-        sun.position.copy(camera.position).addScaledVector(SUN_DIRECTION, 400);
+        const distSoleil = rayon * 0.9;
+        sun.scale.set(150 * distSoleil / 400, 150 * distSoleil / 400, 1);   // même taille apparente à toute distance
+        sun.position.copy(camera.position).addScaledVector(SUN_DIRECTION, distSoleil);
       }
       for (const cloud of clouds) {
         cloud.position.x += cloud.userData.speed * dt;
