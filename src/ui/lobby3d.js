@@ -20,9 +20,7 @@ import { construireSoldat, fusilSimple } from './soldat.js';
 
 export const ARME_ID = 'acr_rifle'; // le fusil automatique du jeu (voir src/weapons/definitions.js)
 const ANGLE_PERSONNAGE = 0.45; // radians : le personnage tourne le buste vers la droite de l'écran (vers le centre)
-// Réglé pour le fond « Monument » : le sol carrelé commence à ~68 % de la hauteur de l'écran ; les PIEDS du personnage tombent à ~85 % (bien sur le
-// carrelage), sa tête à ~22 %. Pour le monter ou le descendre : cible[1] (plus haut = personnage plus bas) ; pour l'agrandir : rapprocher position[2].
-const CAMERA = { fov: 30, position: [0.7, 1.2, 5.4], cible: [0, 1.0, 0] };
+const CAMERA = { fov: 30, position: [0.7, 1.15, 4.3], cible: [0, 0.98, 0] };
 const PART_ECRAN = 0.3; // où se tient le personnage, en part de la largeur de l'écran (0 = bord gauche, 0.5 = milieu)
 const DUREE_ENTREE = 0.9; // secondes : le personnage glisse en place quand il est chargé
 
