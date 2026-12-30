@@ -33,6 +33,7 @@ const DEPLACEMENT_RECALCUL = 4; // le joueur a bougé de plus de 4 m depuis la d
 const DISTANCE_RECALCUL_LENT = 30; // mètres : en dessous, le délai ne change pas
 const ECHELLE_RECALCUL_LENT = 50; // mètres de plus qui ajoutent chacun « un délai » au délai
 const DELAI_RECALCUL_AUCUN = 3; // secondes avant de réessayer quand il n'y avait aucun chemin
+const DUREE_CADAVRE = 5; // secondes pendant lesquelles un bot tombé reste visible avant de disparaître
 const DELAI_FIN_DE_CHEMIN = 0.3; // arrivé au bout du chemin sans voir le joueur : on recherche de nouveau après ce délai
 const DISTANCE_POINT = 0.35; // un point du chemin est "atteint" à moins de 35 cm
 let graine = 0; // petit "hasard" déterministe pour que les bots ne cherchent pas tous leur chemin à la même image
@@ -86,6 +87,29 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     object3D,
     alive: true,
     health: VIE_MAX,
+
+    // Cadavre : null tant que le bot est en vie (ou mort sans animation). Voir die().
+    cadavre: null,
+
+    // Fait avancer la chute du bot mort. Renvoie true quand le cadavre peut être retiré de la scène.
+    avancerCadavre(dt) {
+      const c = enemy.cadavre;
+      if (!c) return true;
+      try {
+        modele?.animator?.update(dt, { speed: 0 });
+      } catch (erreur) {
+        c.restant = 0;
+      }
+      c.restant -= dt;
+      return c.restant <= 0;
+    },
+
+    // Libère la mémoire d'un cadavre retiré de la scène.
+    libererCadavre() {
+      if (!enemy.cadavre) return;
+      enemy.cadavre = null;
+      liberer();
+    },
 
     // Retire le bot sans le tuer : pas de points, pas d'événement enemy:killed (voir die()).
     // Sert quand on remet la partie à zéro. Le gestionnaire (index.js) le sort de la scène lui-même.
@@ -416,8 +440,21 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
 
   function die() {
     enemy.alive = false;
-    onDeath(enemy); // le gestionnaire (index.js) retire le bot de la scène et prévient les autres
-    liberer();
+    // (étape 65, Claude A) Un personnage animé tombe avant de disparaître : le bot reste dans la scène quelques secondes
+    // (enemy.cadavre) et c'est le gestionnaire (index.js) qui le retire, puis appelle enemy.libererCadavre().
+    // Mort pour le jeu dès maintenant : points, événement, plus de tirs ni de cible.
+    let tombe = false;
+    if (modele?.animator?.mourir) {
+      try {
+        colorerCorps(false); // plus de rouge : on voit tomber Neo, pas une tache
+        tombe = modele.animator.mourir() === true;
+      } catch (erreur) {
+        console.warn('Animation de mort impossible :', erreur);
+      }
+    }
+    if (tombe) enemy.cadavre = { restant: DUREE_CADAVRE };
+    onDeath(enemy); // le gestionnaire (index.js) prévient les autres ; il garde le bot dans la scène s'il a un cadavre
+    if (!tombe) liberer();
   }
 
   // On libère la mémoire graphique du bot (appelée une seule fois : à sa mort, ou s'il est retiré).
