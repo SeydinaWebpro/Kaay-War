@@ -299,6 +299,7 @@ export function createWeapons(game, options = {}) {
     let rx = 0;
     if (m.court) { y -= 0.025 * amp; rx -= 0.12 * amp; rz *= 1.6; } // en courant, l'arme est tenue plus bas, penchée
     if (m.glisse) { y -= 0.06; rz += 0.35; rx -= 0.1; }                // en glissade, elle bascule sur le côté
+    if (m.grimpe) { const p = m.progresGrimpe ?? 0, bas = Math.min(1, p * 5, (1 - p) * 5); y -= 0.32 * bas; rx += 0.6 * bas; }  // en escaladant, l'arme plonge hors de vue (les deux mains sont au bord)
     // Rechargement : l'arme plonge, la main gauche descend vers la ceinture puis revient
     let gaucheY = 0;
     if (recharge > 0 && a === arme()) {
@@ -423,7 +424,7 @@ export function createWeapons(game, options = {}) {
           recharge = 0;
           finirRecharge();
         }
-      } else if (actif && !rangee && verrouille() && delai === 0) {
+      } else if (actif && !rangee && verrouille() && delai === 0 && !options.mouvement?.().grimpe) {
         const veutTirer = a.def.automatique ? enTrain : clic;
         if (veutTirer) {
           if (a.chargeur > 0) tir();
