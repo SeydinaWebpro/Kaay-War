@@ -140,7 +140,10 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
         terrainChange();
       }
       nav?.debutImage(); // nouvelle image : les recherches de chemin recommencent à zéro
-      mode.update(dt); // peut faire apparaître une vague
+      // (Claude A) Bataille Royale : tant que le joueur est dans l'avion ou en chute/parachute, les vagues ne comptent pas (sinon la vague 1
+      // arrive 5 s après le départ et des bots tirent pendant le vol). Elles démarrent à l'atterrissage.
+      const enVolBR = modeLance === 'battle-royale' && game.player?.estEnVol?.();
+      if (!enVolBR) mode.update(dt); // peut faire apparaître une vague
       // Le joueur est créé après les ennemis : on lit sa position à chaque image
       // (jamais à la création), une seule fois pour tous les bots.
       // Une fois la partie perdue ou gagnée, les bots ne voient plus personne : ils s'arrêtent et ne tirent plus.

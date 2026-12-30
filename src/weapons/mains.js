@@ -6,6 +6,22 @@ export const MAINS_PAR_DEFAUT = { droite: [0.0, -0.08, 0.12], gauche: [-0.005, -
 const BRAS = { droite: [0.35, -0.45, 0.8], gauche: [-0.5, -0.4, 0.75] }; // direction du bras, de la main vers l'épaule
 const LONGUEUR_BRAS = 0.6;
 
+// Les vraies mains de Neo (neo_mains.glb : bras + main, doigts repliés pour tenir l'arme, repère de l'arme, mètres).
+// Chargées une seule fois ; tant qu'elles ne sont pas là (ou si le fichier manque), on garde les boîtes ci-dessous.
+const FICHIER_MAINS = './models/private/characters/neo_mains.glb'; // chemin relatif : marche aussi sur GitHub Pages
+let chargement = null;
+function chargerMainsNeo() {
+  if (!chargement) {
+    chargement = (async () => {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const gltf = await new GLTFLoader().loadAsync(FICHIER_MAINS);
+      const droite = gltf.scene.getObjectByName('MainDroite'), gauche = gltf.scene.getObjectByName('MainGauche');
+      return droite && gauche ? { droite, gauche } : null;
+    })().catch(() => null);
+  }
+  return chargement;
+}
+
 export function creerMains(THREE, def = {}) {
   const manche = new THREE.MeshStandardMaterial({ color: 0x4a5a32 }); // manche vert olive
   const gant = new THREE.MeshStandardMaterial({ color: 0x1f2124 });   // gant noir
@@ -32,9 +48,21 @@ export function creerMains(THREE, def = {}) {
     for (const m of [bras, paume, pouce]) m.frustumCulled = false; // collés à la caméra : jamais coupés
     g.add(bras, paume, pouce);
     g.userData.reposY = pos[1];
+    g.userData.boites = [bras, paume, pouce];
     return g;
   }
   const droite = main('droite'), gauche = main('gauche');
   groupe.add(droite, gauche);
+  // Dès que les mains de Neo sont chargées, elles remplacent les boîtes
+  chargerMainsNeo().then((modele) => {
+    if (!modele) return;
+    for (const [g, source] of [[droite, modele.droite], [gauche, modele.gauche]]) {
+      for (const b of g.userData.boites) g.remove(b);
+      const copie = source.clone(true);
+      copie.position.set(0, 0, 0); copie.rotation.set(0, 0, 0); copie.scale.set(1, 1, 1);
+      copie.traverse((o) => { o.frustumCulled = false; }); // collées à la caméra : jamais coupées
+      g.add(copie);
+    }
+  });
   return { groupe, droite, gauche };
 }

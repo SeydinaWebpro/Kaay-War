@@ -6,7 +6,11 @@ import { createAvion } from '../avion.js';
 import { createLargages } from '../largages.js';
 import { construireVillage, VILLAGE } from './secteur-village.js';
 import { construirePort, PORT } from './secteur-port.js';
+import { construireVille, VILLE1, VILLE2 } from './ville.js';
+import { construireAeroport, AEROPORT } from './aeroport.js';
+import { planifierRoutes } from './routes.js';
 const INDUS = PORT;
+const SITES = [VILLAGE, INDUS, VILLE1, VILLE2, AEROPORT];          // plateaux plats : village, port, villes
 import { creerAmbiance, aleatoire, lisse, chargerTexture, solide } from './outils.js';
 
 const H = 500;                     // demi-taille jouable (carte de 1 km)
@@ -23,7 +27,8 @@ const COLLINES = (() => {
     if (Math.hypot(x, z) < 110 || dist(x, z) > 400) continue;
     l.push([x, z, 80 + r() * 80, 6 + r() * 9]);
   }
-  return l;
+  return l.filter(([x, z]) => !SITES.some((P) => P !== VILLAGE && P !== PORT && Math.hypot(x - P.cx, z - P.cz) < (P.rc ?? 260)));   // pas de colline sur les villes
+
 })();
 // ---- le cours d'eau : une rivière qui serpente d'ouest en est (de la mer à la mer), peu profonde (0,75 m au plus) : on la traverse à pied ----
 const RIVIERE = (() => {
@@ -32,18 +37,22 @@ const RIVIERE = (() => {
   return pts;
 })();
 const LARG_EAU = 7.5, PROFONDEUR = 0.75;
-// ---- la route principale (bitume « route_z.jpg ») : de la clairière vers l'est ; elle traverse la rivière à gué ----
-const ROUTE = [];
-for (let x = 55; x <= 350; x += 8) ROUTE.push([x, 200 + 35 * Math.sin(x / 90) - 0.0006 * (x - 55) ** 2]);   // tracé choisi dans les vallées (peu de relief)
-const LARG_ROUTE = 6.5;
+// ---- le réseau routier (bitume « route_z.jpg ») : relie les secteurs entre eux et fait le tour de l'île ; traverse la rivière à gué ----
+// (les tracés sont calculés par routes.js plus bas, une fois le relief connu)
+const LARG_ROUTE = 7;
+let ROUTES = [], NIV_ROUTES = [];
+const CELL_R = 40, GRILLE_R = new Map();                                                         // segments rangés par cases de 40 m : recherche rapide
 function versRoute(x, z) {
-  let dm = 1e9, im = 0, tm = 0;
-  for (let i = 0; i < ROUTE.length - 1; i++) {
-    const [ax, az] = ROUTE[i], [bx, bz] = ROUTE[i + 1], dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - t * dx, z - az - t * dz);
-    if (d < dm) { dm = d; im = i; tm = t; }
+  let dm = 1e9, rm = 0, im = 0, tm = 0;
+  const cx = Math.floor(x / CELL_R), cz = Math.floor(z / CELL_R);
+  for (let a = cx - 1; a <= cx + 1; a++) for (let b = cz - 1; b <= cz + 1; b++) {
+    const l = GRILLE_R.get(a * 4001 + b); if (!l) continue;
+    for (const [r, i, ax, az, bx, bz] of l) {
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+      if (d < dm) { dm = d; rm = r; im = i; tm = t; }
+    }
   }
-  return { d: dm, i: im, t: tm };
+  return { d: dm, r: rm, i: im, t: tm };
 }
 // distance à la rivière + indice du point le plus proche (projection sur les segments)
 function versRiviere(x, z) {
@@ -69,8 +78,18 @@ function terrainNaturel(x, z, dr) {
 const LIT = RIVIERE.map(([x, z]) => Math.max(-1.35, terrainNaturel(x, z, 1e9) - 1.0));
 const LIT_LISSE = LIT.map((_, i) => { let t = 0, n = 0; for (let k = -6; k <= 6; k++) { const j = i + k; if (j >= 0 && j < LIT.length) { t += LIT[j]; n++; } } return t / n; });
 const surfaceEau = (i) => Math.max(-0.55, LIT_LISSE[i] + PROFONDEUR);
-// niveau de la route : le terrain naturel lissé le long du tracé (pas de grosses bosses sur la route)
-const NIV_ROUTE = (() => { const n = ROUTE.map(([x, z]) => hauteurSansRoute(x, z).h); return n.map((_, i) => { let t = 0, c = 0; for (let k = -5; k <= 5; k++) if (n[i + k] !== undefined) { t += n[i + k]; c++; } return t / c + 0.15; }); })();
+// tracés : entre les « portes » des secteurs (bout d'une rue de ville, bord du tarmac, rue du village...) — anneau autour de l'île + rayons depuis la clairière
+const PORTES = {
+  clN: [0, -70], clE: [70, 0], clS: [0, 70], clO: [-70, 0],
+  v1S: [VILLE1.cx, VILLE1.cz + VILLE1.demiZ - 1], v1E: [VILLE1.cx + VILLE1.demiX - 1, VILLE1.cz + 30], v1O: [VILLE1.cx - VILLE1.demiX + 1, VILLE1.cz - 25],
+  v2S: [VILLE2.cx + 8, VILLE2.cz + VILLE2.demiZ - 1], v2E: [VILLE2.cx + VILLE2.demiX - 1, VILLE2.cz + 26],
+  aeO: [AEROPORT.cx - AEROPORT.demiX + 1, AEROPORT.cz + 20], aeS: [AEROPORT.cx + 141, AEROPORT.cz + AEROPORT.demiZ - 1],
+  vilE: [VILLAGE.cx + 62, VILLAGE.cz - 28], vilO: [VILLAGE.cx - 62, VILLAGE.cz - 28], poE: [INDUS.cx + INDUS.demiX - 1, INDUS.cz],
+};
+const LIAISONS = [['v2E', 'v1O'], ['v1E', 'aeO'], ['aeS', 'vilE'], ['vilO', 'poE'], ['v2S', 'poE'], ['clN', 'v1S'], ['clE', 'aeO'], ['clS', 'vilE'], ['clO', 'poE']];
+ROUTES = planifierRoutes({ hauteur: (x, z) => hauteurSansRoute(x, z).h, distRiviere: (x, z) => versRiviere(x, z).d, rects: [...SITES, { cx: 0, cz: 0, demiX: 70, demiZ: 70 }], H, portes: PORTES, liaisons: LIAISONS, largEau: LARG_EAU });
+NIV_ROUTES = ROUTES.map((R) => { const n = R.map(([x, z]) => hauteurSansRoute(x, z).h); return n.map((_, i) => { let t = 0, c = 0; for (let k = -5; k <= 5; k++) if (n[i + k] !== undefined) { t += n[i + k]; c++; } return Math.max(0.3, t / c + 0.15); }); });   // niveau = terrain naturel lissé le long du tracé
+ROUTES.forEach((R, r) => { for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1]; for (let a = Math.floor((Math.min(ax, bx)) / CELL_R); a <= Math.floor(Math.max(ax, bx) / CELL_R); a++) for (let b = Math.floor(Math.min(az, bz) / CELL_R); b <= Math.floor(Math.max(az, bz) / CELL_R); b++) { const k = a * 4001 + b; if (!GRILLE_R.has(k)) GRILLE_R.set(k, []); GRILLE_R.get(k).push([r, i, ax, az, bx, bz]); } } });
 function hauteurSansRoute(x, z) {
   const r = versRiviere(x, z), h = terrainNaturel(x, z, r.d);
   const lit = LIT_LISSE[r.i] * (1 - r.t) + LIT_LISSE[r.i + 1] * r.t;
@@ -78,10 +97,10 @@ function hauteurSansRoute(x, z) {
   return { h: h > cible ? h * (1 - w) + cible * w : h, dr: r.d };
 }
 export const hauteurNaturelle = (x, z) => hauteurSansRoute(x, z).h;
-const dansVillage = (x, z, m = 0) => [VILLAGE, INDUS].some((P) => Math.abs(x - P.cx) < P.demiX + m && Math.abs(z - P.cz) < P.demiZ + m);
+const dansVillage = (x, z, m = 0) => SITES.some((P) => Math.abs(x - P.cx) < P.demiX + m && Math.abs(z - P.cz) < P.demiZ + m);
 // plateau plat du village : rectangle de niveau constant + 30 m de raccord
 function plateauVillage(x, z, h) {
-  for (const P of [VILLAGE, INDUS]) {
+  for (const P of SITES) {
     const dd = Math.hypot(Math.max(0, Math.abs(x - P.cx) - P.demiX), Math.max(0, Math.abs(z - P.cz) - P.demiZ)), w = 1 - lisse(0, 30, dd);
     if (w > 0) h = h * (1 - w) + P.niveau * w;
   }
@@ -95,7 +114,7 @@ export function hauteur(x, z) {
   const { h, dr } = hauteurSansRoute(x, z);
   const q = versRoute(x, z);
   if (q.d > LARG_ROUTE / 2 + 12 || dr < LARG_EAU + 14) return plateauVillage(x, z, h);                                          // pas de terrassement près de la rivière : la route passe à gué
-  const niv = NIV_ROUTE[q.i] * (1 - q.t) + NIV_ROUTE[q.i + 1] * q.t, w = (1 - lisse(LARG_ROUTE / 2 + 1, LARG_ROUTE / 2 + 12, q.d)) * lisse(LARG_EAU + 14, LARG_EAU + 24, dr);
+  const niv = NIV_ROUTES[q.r][q.i] * (1 - q.t) + NIV_ROUTES[q.r][q.i + 1] * q.t, w = (1 - lisse(LARG_ROUTE / 2 + 1, LARG_ROUTE / 2 + 12, q.d)) * lisse(LARG_EAU + 14, LARG_EAU + 24, dr);
   return plateauVillage(x, z, h * (1 - w) + niv * w);
 }
 
@@ -215,23 +234,29 @@ export function construire(ctx) {
     mesh.count = bottes.length; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   }
 
-  // route : ruban de bitume qui épouse le terrain (à gué dans la rivière)
+  // routes : rubans de bitume qui épousent le terrain (à gué dans la rivière), tous fusionnés en un seul objet
   {
-    const P = [], U = [], I = [], t = chargerTexture('route_z.jpg', { miroir: false }); let d = 0;
-    ROUTE.forEach(([x, z], i) => {
-      const [px, pz] = ROUTE[Math.max(0, i - 1)], [nx, nz] = ROUTE[Math.min(ROUTE.length - 1, i + 1)], l = Math.hypot(nx - px, nz - pz) || 1, tx = (nx - px) / l, tz = (nz - pz) / l;
-      if (i) d += Math.hypot(x - ROUTE[i - 1][0], z - ROUTE[i - 1][1]);
-      const ax = x - tz * LARG_ROUTE / 2, az = z + tx * LARG_ROUTE / 2, bx = x + tz * LARG_ROUTE / 2, bz = z - tx * LARG_ROUTE / 2;
-      P.push(ax, hauteur(ax, az) + 0.07, az, bx, hauteur(bx, bz) + 0.07, bz); U.push(0, d / 4.46, 1, d / 4.46);
-      if (i) { const a0 = (i - 1) * 2; I.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
-    });
+    const P = [], U = [], I = [], t = chargerTexture('route_z.jpg', { miroir: false });
+    for (const R of ROUTES) {
+      let d = 0; const base = P.length / 3;
+      R.forEach(([x, z], i) => {
+        const [px, pz] = R[Math.max(0, i - 1)], [nx, nz] = R[Math.min(R.length - 1, i + 1)], l = Math.hypot(nx - px, nz - pz) || 1, tx = (nx - px) / l, tz = (nz - pz) / l;
+        if (i) d += Math.hypot(x - R[i - 1][0], z - R[i - 1][1]);
+        const ax = x - tz * LARG_ROUTE / 2, az = z + tx * LARG_ROUTE / 2, bx = x + tz * LARG_ROUTE / 2, bz = z - tx * LARG_ROUTE / 2;
+        P.push(ax, hauteur(ax, az) + 0.07, az, bx, hauteur(bx, bz) + 0.07, bz); U.push(0, d / 4.46, 1, d / 4.46);
+        if (i) { const a0 = base / 3 + (i - 1) * 2; I.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
+      });
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-    const route = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); route.receiveShadow = true; scene.add(route);
+    const route = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); route.receiveShadow = true; route.frustumCulled = false; scene.add(route);
   }
 
   // --- secteur 2 : le village du pack ---
   const village = construireVillage(ctx, rand);
   const indus = construirePort(ctx, rand);
+  const ville1 = construireVille(ctx, rand, VILLE1);
+  const ville2 = construireVille(ctx, rand, VILLE2);
+  const aero = construireAeroport(ctx, rand);
 
   // --- apparitions (classique) : 8 par camp, face à face dans la clairière centrale, 70 m d'écart ---
   const spawnPoints = [], apparitions = [];
@@ -242,13 +267,16 @@ export function construire(ctx) {
   const pointsButin = [], zonesButin = [{ x: 0, z: 0, rayon: 20, nom: 'Clairière' }];
   for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2, x = Math.cos(a) * 12, z = Math.sin(a) * 12; pointsButin.push({ x: Math.round(x * 10) / 10, y: Math.round(hauteur(x, z) * 10) / 10, z: Math.round(z * 10) / 10, zone: 'Clairière' }); }
 
-  zonesButin.push(...village.zonesButin, ...indus.zonesButin); pointsButin.push(...village.pointsButin, ...indus.pointsButin);
+  zonesButin.push(...village.zonesButin, ...indus.zonesButin, ...ville1.zonesButin, ...ville2.zonesButin, ...aero.zonesButin); pointsButin.push(...village.pointsButin, ...indus.pointsButin, ...ville1.pointsButin, ...ville2.pointsButin, ...aero.pointsButin);
   const avion = createAvion(jeuCarte, H);
   const largages = createLargages(jeuCarte, avion, colliders, ctx.collision);
   const secteurs = [
     { id: 'clairiere', nom: 'Clairière', modes: ['classique'], limites: { minX: -70, maxX: 70, minZ: -70, maxZ: 70 }, apparitions },
     { id: 'village', nom: 'Village', modes: ['classique'], limites: { minX: VILLAGE.cx - VILLAGE.demiX, maxX: VILLAGE.cx + VILLAGE.demiX, minZ: VILLAGE.cz - VILLAGE.demiZ, maxZ: VILLAGE.cz + VILLAGE.demiZ }, apparitions: village.apparitions },
     { id: 'port', nom: 'Port', modes: ['classique'], limites: { minX: PORT.cx - 66, maxX: PORT.cx + 66, minZ: PORT.cz - 62, maxZ: PORT.cz + 62 }, apparitions: indus.apparitions },
+    { id: 'ville1', nom: VILLE1.nom, modes: ['classique'], limites: { minX: VILLE1.cx - VILLE1.demiX - 1, maxX: VILLE1.cx + VILLE1.demiX + 1, minZ: VILLE1.cz - VILLE1.demiZ - 1, maxZ: VILLE1.cz + VILLE1.demiZ + 1 }, apparitions: ville1.apparitions },
+    { id: 'ville2', nom: VILLE2.nom, modes: ['classique'], limites: { minX: VILLE2.cx - VILLE2.demiX - 1, maxX: VILLE2.cx + VILLE2.demiX + 1, minZ: VILLE2.cz - VILLE2.demiZ - 1, maxZ: VILLE2.cz + VILLE2.demiZ + 1 }, apparitions: ville2.apparitions },
+    { id: 'aeroport', nom: 'Aéroport', modes: ['classique'], limites: { minX: AEROPORT.cx - AEROPORT.demiX - 1, maxX: AEROPORT.cx + AEROPORT.demiX + 1, minZ: AEROPORT.cz - AEROPORT.demiZ - 1, maxZ: AEROPORT.cz + AEROPORT.demiZ + 1 }, apparitions: aero.apparitions },
   ];
   return {
     spawnPoints, avion, largages,
@@ -260,3 +288,4 @@ export function construire(ctx) {
     update(dt) { if (courant) courant.offset.x -= dt * 0.12; ambiance.update(dt); avion.update(dt); largages.update(dt); },
   };
 }
+export { ROUTES as routes, PORTES as portes };

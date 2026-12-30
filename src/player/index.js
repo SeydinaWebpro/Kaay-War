@@ -29,7 +29,7 @@ export function createPlayer(game) {
   const weapons = createWeapons(game, {
     son,
     // Pour balancer les mains : vitesse à plat, au sol ?, en train de courir ?, en glissade ?
-    mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding() }),
+    mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding(), grimpe: movement.isClimbing(), progresGrimpe: movement.climbProgress() }),
     // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
     clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
     onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
@@ -82,6 +82,23 @@ export function createPlayer(game) {
     degats: (n) => player.takeDamage(n),
   });
   let avionTest = null;
+  // --- Bataille Royale : au lancement du mode (événement 'mode:lance' de B), le joueur monte dans l'avion du monde (world.avion).
+  // Le menu appelle rejouer() juste après lancerMode : c'est là qu'on démarre le vol (sinon respawn() l'annulerait).
+  let modeCourant = null;
+  let avionBranche = null;
+  const DUREE_AVION = 45;
+  game.events.on?.('mode:lance', (e) => { modeCourant = e?.mode ?? null; });
+  function monterDansLAvion() {
+    const avion = game.world?.avion;
+    if (!avion || typeof avion.lancer !== 'function') { console.info('[bataille royale] pas d\u2019avion sur cette carte : on joue au sol.'); return false; }
+    if (avionBranche !== avion) { // une seule fois par avion : si l'avion arrive au bout, le joueur saute tout seul
+      avionBranche = avion;
+      avion.surFin?.(() => { if (vol.phase() === 'avion') vol.sauter(avion.position.x, avion.position.y, avion.position.z, avion.direction ? { x: avion.direction.x * 20, z: avion.direction.z * 20 } : null); });
+    }
+    avion.lancer({ duree: DUREE_AVION });
+    vol.entrerAvion(() => avion.position);
+    return true;
+  }
   document.addEventListener('keydown', (e) => {
     // Menu ouvert (le jeu est en pause, la souris est libre) : Tab, E ou Échap le referment
     if (menu.estOuvert()) {
@@ -312,6 +329,7 @@ export function createPlayer(game) {
     rejouer() {
       this.respawn();
       game.events.emit('game:reset', {});
+      if (modeCourant === 'battle-royale') monterDansLAvion();   // Bataille Royale : on repart dans l'avion (début de partie ou après une mort)
     },
 
     update(dt) {

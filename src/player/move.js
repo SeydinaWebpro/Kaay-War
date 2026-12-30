@@ -1,4 +1,5 @@
 // Déplacement : Z Q S D (position des touches, AZERTY), Espace = saut, C = accroupi, Maj = courir.
+// Escalade : Espace face à un rebord trop haut pour sauter (toit de conteneur, plateforme : 1,15 m à 2,9 m) → on se hisse dessus (escalade.js, 2 s).
 // Glissade : en COURANT (Maj + avancer), appuyer sur C lance une glissade (élan fort qui ralentit, corps très bas, ~0,85 s).
 // À l'arrêt ou en marchant, C = accroupi normal. Espace pendant la glissade : on se relève en sautant.
 //
@@ -13,6 +14,8 @@
 // que la marche (0,95 m) quand les pieds sont levés, donc en sautant on traverserait un muret.
 // Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
 // balles) ne servent PAS au déplacement : elles bloqueraient les portes.
+import { chercherBord, commencer, avancer } from './escalade.js';
+
 const VITESSE_MARCHE = 5;      // mètres par seconde
 const BONUS_MAINS_VIDES = 1.15; // mains vides (armes rangées) : on va 15 % plus vite
 const FACTEUR_VISEE = 0.6;     // en visée, on marche à 60 % de la vitesse
@@ -60,6 +63,9 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   let pause = 0;               // attente avant la prochaine glissade
   let courseDepuis = 0;        // depuis combien de secondes on court sans s'arrêter
   let cAvant = false;          // la touche C était-elle enfoncée à l'image précédente ?
+  let grimpe = null;           // pendant une escalade : { t, x0, y0, z0, ... } (escalade.js)
+  let yeuxDepart = YEUX_DEBOUT;
+  let attendreRelache = false; // fin d'escalade : Espace doit être relâchée avant de pouvoir sauter (sinon on sauterait du toit tout de suite)
 
   document.addEventListener('keydown', (e) => {
     // Évite que la barre d'espace fasse défiler la page pendant le jeu.
@@ -108,6 +114,8 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   return {
     isCrouching: () => accroupi,
     isSliding: () => glisse !== null,
+    isClimbing: () => grimpe !== null,
+    climbProgress: () => (grimpe ? grimpe.t / 2.0 : 0),
     setMainsVides(valeur) { mainsVides = !!valeur; },
     setVisee(valeur) {
       vise = valeur;
@@ -115,13 +123,13 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     isDead: () => mort,
     setDead(valeur) {
       mort = valeur;
-      if (valeur) glisse = null;
+      if (valeur) { glisse = null; grimpe = null; }
     },
     // Remet le joueur debout, vivant, aux pieds du point donné.
     reset(x, y, z) {
       mort = false;
       accroupi = false;
-      glisse = null; pause = 0; cAvant = false;
+      glisse = null; pause = 0; cAvant = false; grimpe = null; attendreRelache = false;
       vitesseVerticale = 0;
       auSol = true;
       piedsY = y;
@@ -160,6 +168,29 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
         if (!toucheQuelqueChose(x, piedsY, z, TAILLE_DEBOUT, mondeComplet)) accroupi = false;
       }
       const taille = accroupi ? TAILLE_ACCROUPI : TAILLE_DEBOUT;
+
+      // --- Escalade en cours : la caméra suit la montée, plus de déplacement libre ---
+      if (grimpe) {
+        const e = avancer(grimpe, dt);
+        camera.position.x = e.x;
+        camera.position.z = e.z;
+        camera.position.y = grimpe.y0 + yeuxDepart + e.decalageY;
+        if (e.fini) { piedsY = e.piedsY; vitesseVerticale = 0; auSol = true; grimpe = null; attendreRelache = true; hauteurYeux = YEUX_DEBOUT; camera.position.y = piedsY + hauteurYeux; }
+        return;
+      }
+      if (pressee('saut') === 0) attendreRelache = false;
+      // Espace face à un rebord trop haut pour sauter : on grimpe au lieu de sauter
+      if (actif && auSol && pressee('saut') === 1 && !attendreRelache && !accroupi && !glisse && mondeComplet) {
+        const yaw = look.getYaw();
+        const dirX = -Math.sin(yaw), dirZ = -Math.cos(yaw);
+        const bord = chercherBord(world, camera.position.x, camera.position.z, dirX, dirZ, piedsY);
+        if (bord) {
+          grimpe = commencer(camera.position.x, piedsY, camera.position.z, bord, dirX, dirZ);
+          yeuxDepart = hauteurYeux;
+          vitesseVerticale = 0;
+          return;
+        }
+      }
 
       // --- Déplacement à plat, un axe après l'autre (on glisse le long des murs) ---
       let dx = 0;
@@ -219,7 +250,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       camera.position.z = pz;
 
       // --- Saut et gravité (verticalement) ---
-      if (actif && auSol && pressee('saut') === 1) {
+      if (actif && auSol && pressee('saut') === 1 && !attendreRelache) {
         vitesseVerticale = VITESSE_SAUT;
       }
       vitesseVerticale -= GRAVITE * dt;

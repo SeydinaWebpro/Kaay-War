@@ -96,6 +96,46 @@ export const CSS = `
 /* Commandes */
 .kw-touches { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; align-items: center; margin-top: 12px; font-size: 15px; }
 .kw-ligne { display: contents; }
+/* La liste des commandes est longue : le panneau est large, la liste sur deux colonnes ; si l'écran est trop bas, la liste défile (le titre et « Retour » restent visibles) */
+.kw-colonne.kw-colonne-large { width: min(740px, 100%); }
+
+/* Armurerie : une carte par arme (nom, étiquette, 3 barres, une ligne de détails) ; Armoire et Héros : une carte par choix */
+.kw-armes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; min-height: 120px; max-height: calc(100vh - 340px); padding-right: 6px; overflow-y: auto; }
+.kw-arme, .kw-choix-carte { display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.kw-arme { min-width: 0; }
+.kw-arme-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; }
+.kw-arme-nom { font-family: var(--kw-police-titre); font-weight: 800; font-size: 18px; letter-spacing: 0.04em; text-transform: uppercase; }
+.kw-arme-etiquette { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; color: var(--kw-discret); }
+.kw-arme-etiquette.kw-equipe { color: var(--kw-turquoise); }
+.kw-stat { display: grid; grid-template-columns: 70px 1fr 46px; align-items: center; gap: 8px; font-size: 13px; }
+.kw-stat-nom { color: var(--kw-discret); }
+.kw-stat-piste { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.kw-stat-rempli { display: block; height: 100%; border-radius: 3px; background: var(--kw-turquoise); }
+.kw-stat-valeur { text-align: right; font-weight: 700; }
+.kw-arme-pied { font-size: 12px; color: var(--kw-discret); }
+.kw-choix { display: grid; gap: 10px; margin-top: 12px; }
+.kw-choix-carte { flex-direction: row; justify-content: space-between; align-items: center; }
+.kw-note-fixe { margin: 12px 0 0; }
+
+/* Paramètres : deux sections (onglets « Réglages » / « Commandes »), puis une ligne par réglage */
+.kw-onglets { display: flex; gap: 6px; margin-top: 12px; }
+.kw-onglet, .kw-segment, .kw-interrupteur {
+  padding: 8px 16px; margin: 0; font-family: var(--kw-police-titre); font-weight: 700; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--kw-discret); background: rgba(255, 255, 255, 0.06); border: 0; border-radius: 999px; cursor: pointer; transition: color 0.15s, background 0.15s;
+}
+.kw-onglet:hover, .kw-segment:hover, .kw-interrupteur:hover { color: var(--kw-texte); background: rgba(255, 255, 255, 0.1); }
+.kw-onglet:focus-visible, .kw-segment:focus-visible, .kw-interrupteur:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 2px; }
+.kw-onglet-actif, .kw-segment-actif { color: var(--kw-turquoise); background: rgba(53, 214, 200, 0.14); }
+.kw-interrupteur[aria-checked="true"] { color: #06201d; background: var(--kw-turquoise); }
+.kw-reglages { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.kw-reglage { display: grid; grid-template-columns: 210px minmax(0, 1fr) 64px; align-items: center; gap: 14px; font-size: 15px; }
+.kw-reglage-valeur { text-align: right; font-weight: 700; }
+.kw-curseur { width: 100%; margin: 0; accent-color: var(--kw-turquoise); cursor: pointer; }
+.kw-interrupteur { justify-self: start; font-size: 13px; }
+.kw-segments { grid-column: 2 / 4; display: flex; gap: 6px; }
+.kw-segment { flex: 1; }
+.kw-colonne-large .kw-touches { grid-template-columns: auto 1fr auto 1fr; }
+.kw-touches { min-height: 120px; max-height: calc(100vh - 420px); padding-right: 6px; overflow-y: auto; }
 .kw-touche {
   min-width: 104px; padding: 3px 12px; border-radius: 8px; color: var(--kw-sable); font-weight: 700; text-align: center;
   background: rgba(255, 255, 255, 0.07);
@@ -123,25 +163,23 @@ export const CSS = `
   position: absolute; inset: 0; overflow: hidden;
   background: radial-gradient(ellipse at 30% 62%, #34454B 0%, #1E2A30 38%, #11171B 72%, #0B0F12 100%);
 }
-/* La photo du monument, ENTIÈRE (jamais agrandie ni rognée en hauteur) : le cadre fait toute la hauteur de l'écran, le monument est au centre,
-   les bords de la photo fondent dans le fond. Noir et blanc, teinté d'un dégradé turquoise (gauche) vers sable (droite), sous le personnage. */
+/* L'image de fond : plein écran en 16:9 (elle déborde au lieu de s'étirer), le monument à droite. La brume glisse par-dessus (CSS, très léger pour la carte
+   graphique : seulement des déplacements) : une bande de nuages et une bande de brume basse, de gauche à droite, vues à travers un masque FIXE. */
 .kw-fond-photo { position: absolute; inset: 0; overflow: hidden; }
-.kw-fond-cadre {
-  position: absolute; top: 0; height: 100%; aspect-ratio: 600 / 399; left: 52%; transform: translateX(-70%);
-  isolation: isolate;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
-}
+.kw-fond-scene { position: absolute; left: 50%; top: 50%; width: max(100%, 177.78vh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
 .kw-fond-image {
-  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  filter: grayscale(1) brightness(0.85) contrast(1.1);
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; pointer-events: none;
   opacity: 0; transition: opacity 0.3s ease-out;
 }
 .kw-fond-image.kw-charge { opacity: 1; }
-.kw-fond-duo {
-  position: absolute; inset: 0; mix-blend-mode: color; opacity: 0.8;
-  background: linear-gradient(90deg, var(--kw-turquoise) 10%, var(--kw-acier-clair) 52%, var(--kw-sable) 100%);
+.kw-brume-zone { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.kw-brume-bande {
+  position: absolute; top: 0; left: 0; width: 200%; height: 100%; background-repeat: repeat-x; background-size: 50% 100%;
+  will-change: transform; animation: kw-brume-glisse 83s linear infinite;
 }
+.kw-brume-nuages { opacity: 0.105; }
+.kw-brume-basse { animation-duration: 116s; }
+@keyframes kw-brume-glisse { from { transform: translateX(-50%); } to { transform: translateX(0); } }
 .kw-lobby-toile { position: absolute; inset: 0; display: block; width: 100%; height: 100%; animation: kw-apparition 0.6s ease-out; }
 .kw-fond-teinte {
   position: absolute; inset: 0; pointer-events: none;
@@ -153,7 +191,7 @@ export const CSS = `
 }
 
 /* L'accueil : une barre en haut, la colonne d'action en bas à droite, l'aide en bas à gauche ; le personnage occupe le reste */
-.kw-lobby { position: relative; display: grid; grid-template-rows: auto 1fr; width: 100%; min-height: 100%; text-align: left; }
+.kw-lobby { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; width: 100%; min-height: 100%; text-align: left; }
 .kw-barre {
   display: flex; align-items: center; gap: 40px; min-height: 78px; padding: 12px 3.2%;
   background: linear-gradient(180deg, rgba(11, 15, 18, 0.55), rgba(11, 15, 18, 0));
@@ -169,17 +207,6 @@ export const CSS = `
 }
 .kw-marque-accent { color: var(--kw-sable); }
 .kw-marque-sous { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--kw-discret); }
-.kw-marque-groupe { display: flex; align-items: center; gap: 22px; flex: none; }
-/* « Retour » à côté du logo (écran des modes) : une pastille discrète, turquoise au survol et au clavier */
-.kw-retour {
-  margin: 0; padding: 9px 18px; border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap;
-  font-family: var(--kw-police-titre); font-weight: 700; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kw-texte);
-  background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.3);
-  transition: background 0.15s, color 0.15s, transform 0.15s;
-}
-.kw-retour:hover, .kw-retour:focus-visible { color: var(--kw-charbon); background: var(--kw-turquoise); }
-.kw-retour:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.kw-retour:active { transform: translateY(1px) scale(0.98); }
 .kw-nav { display: flex; flex: 1; justify-content: center; gap: 4px; padding-right: 160px; }
 .kw-nav-lien {
   position: relative; padding: 12px 22px; margin: 0; font-family: var(--kw-police-titre); font-weight: 700; font-size: 17px; letter-spacing: 0.1em;
@@ -202,12 +229,42 @@ export const CSS = `
 .kw-vue-lobby { display: flex; flex-direction: column; gap: 12px; animation: kw-entree 0.22s ease-out; }
 .kw-colonne .kw-bouton-principal { margin: 0; animation: kw-monte 0.3s ease-out; }
 
-/* L'accueil : deux grandes cartes-images côte à côte (Classe Squad, Bataille Royale). Sans image, le fond sombre reste. */
-.kw-colonne-large { width: min(880px, 100%); }
+/* Les deux « pages » du lobby : l'accueil et la page des modes. Celle qu'on quitte glisse de 64 px et s'estompe, l'autre arrive en glissant ;
+   le fond (Monument et brume) ne bouge pas. L'accueil sort vers la droite et la page des modes arrive par la gauche ; au retour, l'inverse.
+   Une page cachée est aussi « visibility: hidden » (après la transition) : ni clic, ni Tab, ni lecteur d'écran. */
+.kw-page { transition: opacity 0.34s ease, transform 0.46s cubic-bezier(0.22, 0.8, 0.26, 1); }
+.kw-page.kw-hors {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.26s ease, transform 0.34s cubic-bezier(0.4, 0, 0.8, 0.4), visibility 0s linear 0.34s;
+}
+.kw-page.kw-hors-droite { transform: translateX(64px); }
+.kw-page.kw-hors-gauche { transform: translateX(-64px); }
+
+/* La page des modes : sans logo ni barre, une flèche « Retour » en haut à gauche, les grandes cartes au milieu. La grille s'adapte au
+   nombre de cartes (deux aujourd'hui, côte à côte ; d'autres viendront : elles passent à la ligne). */
+.kw-page-modes { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 3.2% 28px; overflow: hidden; text-align: left; }
+.kw-fleche {
+  display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; margin: 0; padding: 10px 22px 10px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  font-family: var(--kw-police-titre); font-weight: 700; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kw-texte);
+  background: rgba(11, 15, 18, 0.55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 18px rgba(0, 0, 0, 0.35);
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.kw-fleche-signe { display: inline-block; font-size: 24px; line-height: 1; transition: transform 0.18s; }
+.kw-fleche:hover, .kw-fleche:focus-visible { color: var(--kw-charbon); background: var(--kw-turquoise); }
+.kw-fleche:hover .kw-fleche-signe, .kw-fleche:focus-visible .kw-fleche-signe { transform: translateX(-4px); }
+.kw-fleche:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.kw-fleche:active { transform: translateY(1px) scale(0.98); }
+.kw-modes-zone { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 12px; width: min(1180px, 100%); min-height: 0; margin: 0 auto; }
 .kw-bouton-choisir { margin-top: 0; font-size: 18px; padding: 13px 32px; }
-.kw-modes-cartes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.kw-modes-cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px; }
+@keyframes kw-carte-entree { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
+/* les cartes arrivent l'une après l'autre (« backwards » : après l'animation, le survol reprend la main) */
+.kw-page-modes:not(.kw-hors) .kw-mode-carte { animation: kw-carte-entree 0.5s cubic-bezier(0.22, 0.8, 0.26, 1) backwards; }
+.kw-page-modes:not(.kw-hors) .kw-mode-carte:nth-child(2) { animation-delay: 0.08s; }
+.kw-page-modes:not(.kw-hors) .kw-mode-carte:nth-child(3) { animation-delay: 0.16s; }
+.kw-page-modes:not(.kw-hors) .kw-mode-carte:nth-child(n + 4) { animation-delay: 0.24s; }
 .kw-mode-carte {
-  position: relative; display: flex; align-items: flex-end; min-height: clamp(250px, 50vh, 440px); margin: 0; padding: 0; overflow: hidden;
+  position: relative; display: flex; align-items: flex-end; min-height: clamp(260px, 58vh, 560px); margin: 0; padding: 0; overflow: hidden;
   cursor: pointer; text-align: left; font-family: var(--kw-police); color: var(--kw-texte); border: 0; border-radius: 22px;
   background: linear-gradient(160deg, #26333A 0%, #151C21 55%, #0D1215 100%); box-shadow: var(--kw-ombre);
   transition: transform 0.18s, box-shadow 0.18s;
@@ -218,6 +275,7 @@ export const CSS = `
 .kw-mode-carte:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 3px; }
 .kw-mode-carte:active { transform: translateY(1px) scale(0.995); }
 .kw-mode-carte:disabled { cursor: progress; transform: none; }
+.kw-mode-carte.kw-choisi { box-shadow: var(--kw-ombre), inset 0 0 0 2px rgba(53, 214, 200, 0.75); }
 .kw-mode-image {
   position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 0.35s ease-out;
 }
@@ -229,7 +287,7 @@ export const CSS = `
 .kw-mode-textes { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 24px 24px; }
 .kw-mode-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.26em; text-transform: uppercase; color: var(--kw-sable); }
 .kw-mode-nom {
-  font-family: var(--kw-police-titre); font-weight: 800; font-size: clamp(26px, 3.3vw, 40px); line-height: 1.02;
+  font-family: var(--kw-police-titre); font-weight: 800; font-size: clamp(28px, 3.6vw, 52px); line-height: 1.02;
   letter-spacing: 0.05em; text-transform: uppercase; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
 }
 .kw-mode-desc { font-size: 14px; line-height: 1.4; color: #E0E8EA; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
@@ -270,17 +328,21 @@ export const CSS = `
 @media (max-width: 800px) {
   .kw-corps { flex-direction: column; justify-content: flex-end; align-items: stretch; }
   .kw-aide { display: none; }
-  .kw-colonne { width: 100%; margin: 0; }
+  .kw-colonne { width: 100%; margin: 0; min-width: 0; } /* (sans min-width, une liste longue élargit tout le panneau au-delà de l'écran) */
 }
 @media (max-width: 700px) {
+  .kw-colonne-large .kw-touches { grid-template-columns: auto 1fr; }
+  .kw-armes { grid-template-columns: minmax(0, 1fr); }
+  .kw-reglage { grid-template-columns: minmax(0, 1fr) 56px; gap: 6px 10px; }
+  .kw-reglage-nom, .kw-interrupteur, .kw-segments { grid-column: 1 / -1; }
+  .kw-page-modes { padding: 12px 16px 16px; }
+  .kw-fleche { padding: 8px 18px 8px 14px; font-size: 14px; }
   .kw-modes-cartes { grid-template-columns: 1fr; gap: 12px; }
   .kw-mode-carte { min-height: 150px; }
   .kw-barre { flex-wrap: wrap; gap: 6px 14px; padding: 10px 16px; }
   .kw-nav { order: 3; flex-basis: 100%; justify-content: flex-start; overflow-x: auto; }
   .kw-nav-lien { padding: 8px 12px; font-size: 14px; }
   .kw-marque-nom { font-size: 28px; }
-  .kw-marque-groupe { gap: 14px; }
-  .kw-retour { padding: 7px 14px; font-size: 13px; }
   .kw-corps { padding-left: 16px; padding-right: 16px; }
   .kw-bandeau { font-size: 13px; padding: 5px 14px; }
 }
@@ -306,7 +368,12 @@ export const CSS = `
   .kw-ecran, .kw-vue-lobby, .kw-colonne .kw-bouton-principal, .kw-lobby-toile { animation: none; }
   .kw-fond-image { transition: none; }
   .kw-mode-carte, .kw-mode-image { transition: none; }
-  .kw-bouton, .kw-retour, .kw-nav-lien, .kw-nav-lien::after, .kw-bandeau { transition: none; }
+  .kw-brume-bande { animation: none; }
+  .kw-bouton, .kw-fleche, .kw-fleche-signe, .kw-nav-lien, .kw-nav-lien::after, .kw-bandeau { transition: none; }
+  /* mouvement réduit : les pages ne glissent plus, elles se fondent simplement ; les cartes n'arrivent plus l'une après l'autre */
+  .kw-page, .kw-page.kw-hors { transition: opacity 0.2s linear; }
+  .kw-page.kw-hors-droite, .kw-page.kw-hors-gauche { transform: none; }
+  .kw-page-modes:not(.kw-hors) .kw-mode-carte { animation: none; }
 }
 `;
 
