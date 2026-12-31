@@ -22,6 +22,18 @@ const POSE_ARME = [
   ['LeftArm', -80], ['LeftForeArm', -55],
 ];
 
+// Variantes de vêtements pour les bots (étape 68) : on remplace la texture de la chemise et du pantalon par une couleur unie, pour distinguer les bots.
+// La première variante (null) garde les vêtements d'origine de Neo ; l'accueil (arme: false) la prend toujours.
+const VARIANTES = [
+  null,
+  { shirt: 0x6b7f4f, pants: 0x3a4030 },   // kaki
+  { shirt: 0x8a3b32, pants: 0x2a2a2e },   // rouge sombre
+  { shirt: 0x3d5f8f, pants: 0x30343c },   // bleu
+  { shirt: 0xc9b27a, pants: 0x5a4a38 },   // sable
+  { shirt: 0x6a4a7f, pants: 0x2d2a33 },   // violet
+];
+let prochaineVariante = 0;
+
 let partage = null; // { scene, clips } chargés une seule fois pour tous les bots
 function charger() {
   if (!partage) {
@@ -41,6 +53,18 @@ export async function chargerNeo({ arme: avecArme = true } = {}) {
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const root = clone(scene);
   root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); // le maillage animé sort de sa boîte d'origine
+  const variante = avecArme ? VARIANTES[prochaineVariante++ % VARIANTES.length] : null;
+  if (variante) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const teinte = variante[o.material?.name];
+      if (teinte === undefined) return;
+      o.material = o.material.clone(); // copie à nous : les autres Neo gardent leur couleur
+      o.material.map = null; // les textures d'origine sont presque noires (≈ 11 % de luminosité) : une teinte multipliée ne se verrait pas
+      o.material.color.setHex(teinte);
+      o.material.needsUpdate = true;
+    });
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions = {};
