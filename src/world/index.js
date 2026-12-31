@@ -24,13 +24,15 @@ export function createWorld(game) {
   // Ces objets gardent la même identité pendant toute la partie : on les modifie sur place quand la carte change.
   const colliders = [];
   const spawnPoints = [];
+  const portes = [];         // portes de bâtiments (voir outils.js : enregistrerPorte) ; les bots les empruntent
+  const fenetres = [];       // fenêtres traversables de la carte (voir outils.js : enregistrerFenetre) ; le joueur les enjambe
   let collision = createCollision();
   let courante = null;      // { id, module, resultat, ctx }
   let hauteurTerrain = null;
   let chargement = null;
 
   const monde = {
-    colliders, spawnPoints, cartes: CARTES_INFOS, demiTaille: 190, carte: null, avion: null, largages: null,
+    colliders, spawnPoints, fenetres, portes, cartes: CARTES_INFOS, demiTaille: 190, carte: null, avion: null, largages: null,
     resolveMove: (position, radius, footY = 0) => {
       collision.resolveMove(position, radius, footY);
       if (hauteurTerrain) repousserEauProfonde(position);
@@ -89,14 +91,14 @@ export function createWorld(game) {
     courante.resultat.dispose?.();
     retirerGroupe(game, courante.ctx.groupe);
     if (demo) { demo.root.parent?.remove(demo.root); demo = null; }
-    colliders.length = 0; spawnPoints.length = 0;
+    colliders.length = 0; spawnPoints.length = 0; fenetres.length = 0; portes.length = 0;
     collision = createCollision(); hauteurTerrain = null;
     monde.avion = null; monde.largages = null;
     courante = null;
   }
 
   function monter(id, module) {
-    const ctx = { game, THREE, ...creerContexte(game), colliders, collision };
+    const ctx = { game, THREE, ...creerContexte(game), colliders, collision, fenetres, portes };
     ctx.definirTerrain = (f) => { hauteurTerrain = f; };
     ctx.ombresParDefaut = (module.info?.demiTaille ?? 190) <= 80;   // petites cartes : ombres actives ; grandes : coupées (voir creerAmbiance)
     const resultat = module.construire(ctx);

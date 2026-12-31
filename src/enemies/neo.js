@@ -87,9 +87,10 @@ export async function chargerNeo() {
   const animator = {
     dureeMort: actions.death ? actions.death.getClip().duration : 0,
     get mort() { return mort; },
-    update(dt, { speed = 0 } = {}) {
+    update(dt, { speed = 0, airborne = false } = {}) {
       if (!mort) {
-        if (speed < ARRET) jouer('idle');
+        if (airborne && actions.jump) jouer('jump');
+        else if (speed < ARRET) jouer('idle');
         else if (speed < COURSE) jouer('walk', THREE.MathUtils.clamp(speed / WALK_NATURAL, 0.6, 1.6));
         else jouer('run', THREE.MathUtils.clamp(speed / RUN_NATURAL, 0.7, 1.4));
       }

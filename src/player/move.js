@@ -15,6 +15,7 @@
 // Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
 // balles) ne servent PAS au déplacement : elles bloqueraient les portes.
 import { chercherBord, commencer, avancer } from './escalade.js';
+import { chercherFenetre, commencer as commencerEnjambee, avancer as avancerEnjambee, DUREE as DUREE_ENJAMBEE } from './enjambee.js';
 
 const VITESSE_MARCHE = 5;      // mètres par seconde
 const BONUS_MAINS_VIDES = 1.15; // mains vides (armes rangées) : on va 15 % plus vite
@@ -119,7 +120,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     isCrouching: () => accroupi,
     isSliding: () => glisse !== null,
     isClimbing: () => grimpe !== null,
-    climbProgress: () => (grimpe ? grimpe.t / 2.0 : 0),
+    climbProgress: () => (grimpe ? grimpe.t / (grimpe.enjambee ? DUREE_ENJAMBEE : 2.0) : 0),
     setMainsVides(valeur) { mainsVides = !!valeur; },
     setVisee(valeur) {
       vise = valeur;
@@ -175,7 +176,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
 
       // --- Escalade en cours : la caméra suit la montée, plus de déplacement libre ---
       if (grimpe) {
-        const e = avancer(grimpe, dt);
+        const e = grimpe.enjambee ? avancerEnjambee(grimpe, dt) : avancer(grimpe, dt);
         camera.position.x = e.x;
         camera.position.z = e.z;
         camera.position.y = grimpe.y0 + yeuxDepart + e.decalageY;
@@ -190,6 +191,14 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
         const bord = chercherBord(world, camera.position.x, camera.position.z, dirX, dirZ, piedsY);
         if (bord) {
           grimpe = commencer(camera.position.x, piedsY, camera.position.z, bord, dirX, dirZ);
+          yeuxDepart = hauteurYeux;
+          vitesseVerticale = 0;
+          return;
+        }
+        // Pas de rebord : une fenêtre ouverte devant nous ? On l'enjambe (enjambee.js).
+        const fenetre = chercherFenetre(world, camera.position.x, camera.position.z, dirX, dirZ, piedsY);
+        if (fenetre) {
+          grimpe = commencerEnjambee(world, camera.position.x, piedsY, camera.position.z, fenetre);
           yeuxDepart = hauteurYeux;
           vitesseVerticale = 0;
           return;

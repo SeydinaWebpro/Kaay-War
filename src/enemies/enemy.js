@@ -33,6 +33,9 @@ const DEPLACEMENT_RECALCUL = 4; // le joueur a bougé de plus de 4 m depuis la d
 const DISTANCE_RECALCUL_LENT = 30; // mètres : en dessous, le délai ne change pas
 const ECHELLE_RECALCUL_LENT = 50; // mètres de plus qui ajoutent chacun « un délai » au délai
 const DELAI_RECALCUL_AUCUN = 3; // secondes avant de réessayer quand il n'y avait aucun chemin
+const VITESSE_MONTEE = 3.5; // m/s : on monte sur un appui de fenêtre en environ 0,25 s
+const VITESSE_DESCENTE = 6; // m/s
+const VITESSE_SAUT_ANIM = 2.0; // m/s de changement de hauteur au-delà desquels le bot joue l'animation de saut
 const DUREE_CADAVRE = 5; // secondes pendant lesquelles un bot tombé reste visible avant de disparaître
 const DELAI_FIN_DE_CHEMIN = 0.3; // arrivé au bout du chemin sans voir le joueur : on recherche de nouveau après ce délai
 const DISTANCE_POINT = 0.35; // un point du chemin est "atteint" à moins de 35 cm
@@ -71,6 +74,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   object3D.position.copy(position);
   poserSurLeSol(); // y = le sol de la carte (colline, plancher), pas forcément 0
 
+  let dtImage = 0; // durée de l'image en cours (0 : pose instantanée, à la création)
   let flash = 0; // temps restant (en secondes) pendant lequel le bot reste rouge
   let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
   let attente = DELAI_REACTION; // temps restant avant le prochain tir
@@ -134,6 +138,8 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     // autres : liste des ennemis du jeu (le bot lui-même et les morts sont ignorés).
     // nav : (facultatif) la navigation (voir navigation.js). Sans elle, un bot qui ne voit pas le joueur reste sur place.
     update(dt, cible, colliders, autres, nav = null) {
+      dtImage = dt;
+      const y0 = object3D.position.y;
       const x0 = object3D.position.x; // pour mesurer la vitesse réelle de cette image
       const z0 = object3D.position.z;
       if (flash > 0) {
@@ -169,7 +175,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
       }
 
       regler(); // les murs et l'eau du monde de B, puis la hauteur du sol
-      animer(dt, Math.hypot(object3D.position.x - x0, object3D.position.z - z0));
+      animer(dt, Math.hypot(object3D.position.x - x0, object3D.position.z - z0), Math.abs(object3D.position.y - y0) / dt > VITESSE_SAUT_ANIM);
     },
   };
 
@@ -189,7 +195,13 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     if (typeof monde?.groundHeightAt !== 'function') return;
     const pos = object3D.position;
     const sol = monde.groundHeightAt(pos.x, pos.z, pos.y);
-    if (Number.isFinite(sol)) pos.y = sol;
+    if (!Number.isFinite(sol)) return;
+    // (étape 66) Un changement de hauteur brusque (appui de fenêtre : 0,9 m) se fait en douceur au lieu d'un saut instantané.
+    if (dtImage > 0) {
+      const ecart = sol - pos.y;
+      const pas = (ecart > 0 ? VITESSE_MONTEE : VITESSE_DESCENTE) * dtImage;
+      pos.y = Math.abs(ecart) <= pas ? sol : pos.y + Math.sign(ecart) * pas;
+    } else pos.y = sol;
   }
 
   // À la fin de chaque image : B repousse le bot hors des murs fins et de l'eau profonde (world.resolveMove),
@@ -256,10 +268,10 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
 
   // Fait marcher, courir ou rester immobile le personnage selon la vitesse réelle du bot.
   // Si l'animation plante, on la coupe (le bot continue sans) : une erreur ici arrêterait tout le jeu.
-  function animer(dt, distanceParcourue) {
+  function animer(dt, distanceParcourue, enSaut = false) {
     if (!modele?.animator || !(dt > 0)) return;
     try {
-      modele.animator.update(dt, { speed: distanceParcourue / dt, airborne: false, crouch: 0 });
+      modele.animator.update(dt, { speed: distanceParcourue / dt, airborne: enSaut, crouch: 0 });
     } catch (erreur) {
       console.warn('Animation du bot coupée :', erreur);
       modele.animator = null;
@@ -428,6 +440,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
       // On ignore les boîtes qui ne gênent pas la marche : le sol (ou une bordure basse)
       // et tout ce qui est au-dessus de la tête du bot.
       if (boite.max.y <= pied + HAUTEUR_MARCHE || boite.min.y >= pied + HAUTEUR_BOT) continue;
+      if (boite.appui) continue; // (étape 66) appui ou linteau de fenêtre : le bot l'enjambe
       // Point de la boîte le plus proche du centre du bot.
       const px = Math.max(boite.min.x, Math.min(x, boite.max.x));
       const pz = Math.max(boite.min.z, Math.min(z, boite.max.z));

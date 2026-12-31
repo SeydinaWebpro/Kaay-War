@@ -3,7 +3,7 @@
 // placerModele() pose un bâtiment tout de suite avec sa collision (boîte), puis charge le modèle ; si le fichier manque, une simple boîte beige reste à la place.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { solide } from './outils.js';
+import { solide, solideLinteau, enregistrerPorte, decouperMur, FENETRE, marquerAppui, enregistrerFenetre, cadreFenetre } from './outils.js';
 
 // largeur (x), hauteur, profondeur (z) en mètres, à rotation 0 ; la façade (porte) regarde vers +z
 // Positions d'ORIGINE du pack (mètres, x/z du centre, y = hauteur du bas) : le village est reconstitué exactement comme dans le fichier d'origine.
@@ -130,15 +130,31 @@ function interieur(ctx, info, x, z, rot) {
   const a = rot * Math.PI / 180, ca = Math.round(Math.cos(a)), sa = Math.round(Math.sin(a));
   const monde = (lx, lz) => [x + lx * ca + lz * sa, z - lx * sa + lz * ca];
   const hw = info.w / 2 - 0.3, hd = info.d / 2 - 0.3, T = 0.5, ih = Math.min(3.3, info.h - 0.6), P = 0.8;   // P = demi-largeur de la porte
-  const piece = (lx0, lz0, lx1, lz1, y0, y1, visible = true, mat = matInt) => {
+  const piece = (lx0, lz0, lx1, lz1, y0, y1, visible = true, mat = matInt, linteau = false) => {
     const [ax, az] = monde(lx0, lz0), [bx, bz] = monde(lx1, lz1);
-    solide(ctx, ax, az, bx, bz, y0, y1);
+    if (linteau) solideLinteau(ctx, ax, az, bx, bz, y0, y1); else solide(ctx, ax, az, bx, bz, y0, y1);
     if (visible) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - ax), y1 - y0, Math.abs(bz - az)), mat); m.position.set((ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2); m.castShadow = m.receiveShadow = true; ctx.groupe.add(m); }
   };
   const H = info.h;
   piece(-hw, -hd, hw, -hd + T, 0, H);               // fond
-  piece(-hw, -hd, -hw + T, hd, 0, H);               // côté gauche
-  piece(hw - T, -hd, hw, hd, 0, H);                 // côté droit
+  // Côtés avec de vraies fenêtres (étape 66, Claude A) : deux par côté quand la maison est assez grande. Le joueur les enjambe (Espace), les bots les traversent.
+  const centres = H >= 3 && hd >= 2.6 ? [-hd / 2, hd / 2] : [];
+  for (const sg of [-1, 1]) {
+    const x0 = sg < 0 ? -hw : hw - T, x1 = sg < 0 ? -hw + T : hw;
+    const { pleins, trous } = decouperMur(-hd, hd, centres);
+    for (const [a0, a1] of pleins) piece(x0, a0, x1, a1, 0, H);
+    for (const [a0, a1] of trous) {
+      piece(x0, a0, x1, a1, 0, FENETRE.appui);
+      { const [ax, az] = monde(x0, a0), [bx, bz] = monde(x1, a1); marquerAppui(ctx, ax, az, bx, bz, FENETRE.appui); }
+      piece(x0, a0, x1, a1, FENETRE.haut, H, true, matInt, true); // linteau (pas dans la grille de collision : voir solideLinteau)
+      const [mx, mz] = monde(sg * (hw - T / 2), (a0 + a1) / 2);
+      enregistrerFenetre(ctx, mx, mz, sg * ca, -sg * sa, T + 0.3);
+      // cadre sur la face extérieure du modèle (un peu plus loin que l'intérieur creux)
+      const cadre = new THREE.Group(); cadreFenetre(cadre, sg * (info.w / 2 + 0.02), (a0 + a1) / 2, 'x', sg);
+      const [gx, gz] = monde(0, 0); cadre.position.set(gx, info.y ?? 0, gz); cadre.rotation.y = rot * Math.PI / 180; ctx.groupe.add(cadre);
+    }
+  }
+  { const [px, pz] = monde(0, hd - T / 2); enregistrerPorte(ctx, px, pz, sa, ca); } // (étape 66) pour les chemins des bots
   piece(-hw, hd - T, -P, hd, 0, H);                 // façade, à gauche de la porte
   piece(P, hd - T, hw, hd, 0, H);                   // façade, à droite de la porte
   piece(-P, hd - T, P, hd, 2.3, H);                 // linteau

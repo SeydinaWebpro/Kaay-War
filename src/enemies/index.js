@@ -44,6 +44,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   // Elle lit aussi le relief (world.hauteurSol : collines, lac) et l'étendue de la carte (world.demiTaille).
   const nav = chasse
     ? creerNavigation(() => game.world?.colliders, {
+        lirePassages: () => [...(game.world?.fenetres ?? []), ...(game.world?.portes ?? [])], // (étape 66) portes et fenêtres : voir navigation.js
         hauteurSol: (x, z) => game.world?.hauteurSol?.(x, z) ?? 0,
         lireLimites: () => {
           // En mode Classique : le secteur tiré par le monde (la grille ne couvre que lui). Sinon, toute la carte.
