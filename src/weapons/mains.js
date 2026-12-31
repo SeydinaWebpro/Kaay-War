@@ -10,6 +10,10 @@ const LONGUEUR_BRAS = 0.6;
 // Chargées une seule fois ; tant qu'elles ne sont pas là (ou si le fichier manque), on garde les boîtes ci-dessous.
 const FICHIER_MAINS = './models/private/characters/neo_mains.glb'; // chemin relatif : marche aussi sur GitHub Pages
 let chargement = null;
+// Taille des mains et des bras de Neo en vue première personne (1 = taille réelle ; trop gros à l'écran : on réduit autour de la paume).
+// Pour les rendre encore plus petites ou plus grandes, changer ce nombre.
+const TAILLE_MAINS = 0.65;
+
 function chargerMainsNeo() {
   if (!chargement) {
     chargement = (async () => {
@@ -59,7 +63,7 @@ export function creerMains(THREE, def = {}) {
     for (const [g, source] of [[droite, modele.droite], [gauche, modele.gauche]]) {
       for (const b of g.userData.boites) g.remove(b);
       const copie = source.clone(true);
-      copie.position.set(0, 0, 0); copie.rotation.set(0, 0, 0); copie.scale.set(1, 1, 1);
+      copie.position.set(0, 0, 0); copie.rotation.set(0, 0, 0); copie.scale.setScalar(TAILLE_MAINS);
       copie.traverse((o) => { o.frustumCulled = false; }); // collées à la caméra : jamais coupées
       g.add(copie);
     }
