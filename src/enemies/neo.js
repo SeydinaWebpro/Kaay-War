@@ -35,7 +35,8 @@ function charger() {
   return partage;
 }
 
-export async function chargerNeo() {
+// options.arme : false = sans arme ni bras pliés (l'accueil, lobby3d.js, pose lui-même le personnage et son arme).
+export async function chargerNeo({ arme: avecArme = true } = {}) {
   const { scene, clips } = await charger();
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const root = clone(scene);
@@ -54,7 +55,7 @@ export async function chargerNeo() {
 
   const os = {};
   root.traverse((o) => { if (o.isBone) os[o.name] = o; });
-  const rotations = POSE_ARME.filter(([nom]) => os[nom]).map(([nom, deg]) => [os[nom], new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(deg))]);
+  const rotations = !avecArme ? [] : POSE_ARME.filter(([nom]) => os[nom]).map(([nom, deg]) => [os[nom], new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(deg))]);
 
   // L'arme : une forme simple dans la main droite. Sa direction est recalculée à chaque image pour pointer droit
   // devant le bot, quelle que soit la pose du bras.
@@ -65,7 +66,7 @@ export async function chargerNeo() {
   const canon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.3), matArme);
   canon.position.set(0, 0.03, 0.5);
   arme.add(corps, canon);
-  const main = os.RightHand ?? null;
+  const main = avecArme ? (os.RightHand ?? null) : null;
   if (main) main.add(arme);
 
   let actuelle = null;
@@ -83,6 +84,7 @@ export async function chargerNeo() {
   }
 
   jouer('idle');
+  mixer.update(0); // la pose de repos est appliquée tout de suite (sans ça, Neo resterait en T tant qu'on ne l'anime pas)
 
   const animator = {
     dureeMort: actions.death ? actions.death.getClip().duration : 0,
