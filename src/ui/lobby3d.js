@@ -29,12 +29,12 @@ const DUREE_ENTREE = 0.9; // secondes : le personnage glisse en place quand il e
 // Les chargements par défaut : on ne les importe qu'au moment de s'en servir, pour qu'un fichier de B qui manque ou qui plante
 // ne fasse jamais échouer le chargement des menus.
 async function chargerPersonnageParDefaut() {
-  // (étape 67, Claude A) Neo, le personnage principal, en premier ; s'il manque (fichiers hors GitHub), l'ancien personnage de Miora.
+  // (étapes 67 et 69, Claude A) le personnage principal, en premier ; s'il manque (fichiers hors GitHub), l'ancien personnage de Miora.
   try {
-    const { chargerNeo } = await import('../enemies/neo.js');
-    return await chargerNeo({ arme: false });
+    const { chargerHeros } = await import('../enemies/heros.js');
+    return await chargerHeros({ arme: false });
   } catch (erreur) {
-    console.info('Neo indisponible pour l’accueil, repli sur le personnage de Miora.', erreur?.message ?? erreur);
+    console.info('Personnage principal indisponible pour l’accueil, repli sur le personnage de Miora.', erreur?.message ?? erreur);
   }
   const { loadMioraCharacter } = await import('../world/characters/miora.js');
   return loadMioraCharacter();
