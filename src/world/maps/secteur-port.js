@@ -1,9 +1,10 @@
 // Secteur « port » (Claude B) : quai en béton au bord de la mer, conteneurs bien alignés avec TES images (container_*_cote / _bout), 2 portiques, un cargo à quai,
 // un entrepôt entrable, 2 cuves, tonneaux et caisses. Posé sur un plateau (niveau 0,6 m) ; le bassin devant le quai est creusé dans monde.js (plateauVillage).
 import * as THREE from 'three';
-import { chargerTexture, solide, plancher, escalier, batiment } from './outils.js';
+import { chargerTexture, solide, plancher as plancher0, escalier as escalier0, batiment } from './outils.js';
+const plancher = (ctx, x0, z0, x1, z1, y) => plancher0(ctx, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y);
 
-export const PORT = { cx: -405, cz: 90, demiX: 65, demiZ: 60, niveau: 0.6 };
+export const PORT = { cx: 272, cz: 20, demiX: 65, demiZ: 60, niveau: 0.6, miroir: true };   // quai à l'EST (le bassin donne sur l'océan, comme sur l'image) : tout le repère local est inversé en x
 const N0 = PORT.niveau;
 
 const COULEURS = ['bleu', 'brun', 'cma', 'cyan', 'gris', 'jaune', 'msc', 'orange', 'rouge', 'vert'];
@@ -21,7 +22,7 @@ export function construireConteneurs() { throw new Error('remplacé par construi
 
 export function construirePort(ctx, rand) {
   const { scene, colliders } = ctx, { cx, cz } = PORT;
-  const W = (lx) => cx + lx, Z = (lz) => cz + lz;          // repère local -> monde
+  const W = (lx) => cx - lx, Z = (lz) => cz + lz;          // repère local -> monde
   const occupe = [];
   const pris = (x0, z0, x1, z1, m = 0) => occupe.some((o) => x0 - m < o[2] && x1 + m > o[0] && z0 - m < o[3] && z1 + m > o[1]);
   const boite = (lx0, lz0, lx1, lz1, y0, y1, materiel, { collide = true, ombre = true } = {}) => {
@@ -96,7 +97,7 @@ export function construirePort(ctx, rand) {
   const nEsc = [];
   for (const t of toitsBas) {
     const ex = t.lx + 1.5 * (CW + 0.3) + CW / 2 + 0.05 + 7 * 0.5;           // bas de l'escalier : il monte vers le conteneur (vers -x)
-    escalier(ctx, W(ex), Z(t.lz), -1, 0, 7, CH / 7, 0.5, 1.2, N0, 0x8a8f95); nEsc.push(t); occupe.push([ex - 3.6, t.lz - 1, ex + 0.2, t.lz + 1]);
+    escalier0(ctx, W(ex), Z(t.lz), 1, 0, 7, CH / 7, 0.5, 1.2, N0, 0x8a8f95); nEsc.push(t); occupe.push([ex - 3.6, t.lz - 1, ex + 0.2, t.lz + 1]);
   }
   {
     const geoms = new THREE.BoxGeometry(CW, CH, CL), top = mat({ color: 0x777777 });
@@ -139,16 +140,16 @@ export function construirePort(ctx, rand) {
   for (const [sx, base] of [[-1, -45], [1, 55]]) {
     let n = 0;
     for (let j = 0; j < 14 && n < 8; j++) for (let i = 0; i < 2 && n < 8; i++) {
-      const x = cx + (sx < 0 ? base + i * 3.5 : base - i * 3.5), z = cz - 24 + j * 3.4;
+      const x = cx - (sx < 0 ? base + i * 3.5 : base - i * 3.5), z = cz - 24 + j * 3.4;
       if (!libre(x, z)) continue;
       apparitions.push({ x, z, equipe: sx < 0 ? 0 : 1 }); n++;
     }
   }
-  const zonesButin = [{ x: cx - 40, z: cz, rayon: 14, nom: 'Port : quai' }, { x: cx + 5, z: cz, rayon: 30, nom: 'Port : conteneurs' }, { x: W(10), z: Z(46), rayon: 12, nom: 'Port : entrepôt' }];
+  const zonesButin = [{ x: cx + 40, z: cz, rayon: 14, nom: 'Port : quai' }, { x: cx - 5, z: cz, rayon: 30, nom: 'Port : conteneurs' }, { x: W(10), z: Z(46), rayon: 12, nom: 'Port : entrepôt' }];
   const pointsButin = [], ajouter = (nom, x, z, y = N0) => pointsButin.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 100) / 100, z: Math.round(z * 10) / 10, zone: nom });
   for (let n = 0, e = 0; n < 5 && e < 120; e++) { const x = W(10) + (rand() - 0.5) * 38, z = Z(46) + (rand() - 0.5) * 16; if (libre(x, z)) { ajouter('Port : entrepôt', x, z); n++; } }
-  for (let n = 0, e = 0; n < 8 && e < 300; e++) { const x = cx - 46 + rand() * 8, z = cz - 50 + rand() * 100; if (libre(x, z)) { ajouter('Port : quai', x, z); n++; } }
-  for (let n = 0, e = 0; n < 12 && e < 500; e++) { const x = cx - 38 + rand() * 90, z = cz - 52 + rand() * 76; if (libre(x, z)) { ajouter('Port : conteneurs', x, z); n++; } }
+  for (let n = 0, e = 0; n < 8 && e < 300; e++) { const x = cx + 46 - rand() * 8, z = cz - 50 + rand() * 100; if (libre(x, z)) { ajouter('Port : quai', x, z); n++; } }
+  for (let n = 0, e = 0; n < 12 && e < 500; e++) { const x = cx + 38 - rand() * 90, z = cz - 52 + rand() * 76; if (libre(x, z)) { ajouter('Port : conteneurs', x, z); n++; } }
   for (const t of nEsc.slice(0, 3)) ajouter('Port : conteneurs', W(t.lx), Z(t.lz), N0 + 0.05 + CH);
   return { apparitions, zonesButin, pointsButin };
 }

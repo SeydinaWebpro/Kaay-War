@@ -93,32 +93,53 @@ export const CSS = `
 }
 .kw-bouton-principal:focus-visible { outline-color: transparent; } /* le bouton principal montre son focus par un éclat plus fort, pas par un trait */
 
-/* Commandes */
-.kw-touches { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; align-items: center; margin-top: 12px; font-size: 15px; }
-.kw-ligne { display: contents; }
-/* La liste des commandes est longue : le panneau est large, la liste sur deux colonnes ; si l'écran est trop bas, la liste défile (le titre et « Retour » restent visibles) */
-.kw-colonne.kw-colonne-large { width: min(740px, 100%); }
+/* Commandes (dans la page Paramètres) : les touches en colonnes, sur toute la largeur */
+.kw-touches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px 32px; align-items: center; font-size: 17px; }
+.kw-ligne { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; }
 
-/* Armurerie : une carte par arme (nom, étiquette, 3 barres, une ligne de détails) ; Armoire et Héros : une carte par choix */
-.kw-armes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; min-height: 120px; max-height: calc(100vh - 340px); padding-right: 6px; overflow-y: auto; }
-.kw-arme, .kw-choix-carte { display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
-.kw-arme { min-width: 0; }
-.kw-arme-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; }
-.kw-arme-nom { font-family: var(--kw-police-titre); font-weight: 800; font-size: 18px; letter-spacing: 0.04em; text-transform: uppercase; }
+/* Les pages pleines : la zone de contenu prend toute la place sous la flèche « Retour » */
+.kw-page-zone { display: flex; flex: 1; flex-direction: column; gap: 14px; width: 100%; min-height: 0; margin: 0 auto; }
+.kw-page-zone > :not(.kw-kicker) { flex: 1; min-height: 0; }
+
+/* Armurerie : la liste des armes à gauche, le détail de l'arme choisie à droite */
+.kw-armurerie { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; }
+.kw-armes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; padding-right: 8px; overflow-y: auto; }
+.kw-arme-bouton {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 92px; margin: 0; padding: 14px 16px; text-align: left; cursor: pointer;
+  color: var(--kw-texte); border: 0; border-radius: 14px; background: rgba(15, 20, 24, 0.55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: background 0.15s;
+}
+.kw-arme-bouton:hover { background: rgba(255, 255, 255, 0.1); }
+.kw-arme-bouton:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 2px; }
+.kw-arme-actif, .kw-arme-actif:hover { background: rgba(53, 214, 200, 0.16); box-shadow: inset 0 0 0 2px var(--kw-turquoise); }
+.kw-arme-detail { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 24px 28px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); overflow-y: auto; }
+.kw-arme-grand { margin: 0; font-family: var(--kw-police-titre); font-weight: 800; font-size: clamp(30px, 3.4vw, 52px); letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.05; }
+.kw-arme-nom { font-family: var(--kw-police-titre); font-weight: 800; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; }
 .kw-arme-etiquette { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; color: var(--kw-discret); }
 .kw-arme-etiquette.kw-equipe { color: var(--kw-turquoise); }
-.kw-stat { display: grid; grid-template-columns: 70px 1fr 46px; align-items: center; gap: 8px; font-size: 13px; }
+.kw-stats { display: flex; flex-direction: column; gap: 12px; }
+.kw-stat { display: grid; grid-template-columns: 90px minmax(0, 1fr) 60px; align-items: center; gap: 12px; font-size: 16px; }
 .kw-stat-nom { color: var(--kw-discret); }
-.kw-stat-piste { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
-.kw-stat-rempli { display: block; height: 100%; border-radius: 3px; background: var(--kw-turquoise); }
+.kw-stat-piste { display: block; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.kw-stat-rempli { display: block; height: 100%; border-radius: 4px; background: var(--kw-turquoise); transition: width 0.3s ease; }
 .kw-stat-valeur { text-align: right; font-weight: 700; }
-.kw-arme-pied { font-size: 12px; color: var(--kw-discret); }
-.kw-choix { display: grid; gap: 10px; margin-top: 12px; }
-.kw-choix-carte { flex-direction: row; justify-content: space-between; align-items: center; }
-.kw-note-fixe { margin: 12px 0 0; }
+.kw-arme-pied { font-size: 15px; color: var(--kw-discret); }
+/* L'arme en 3D (on la fait tourner) et les vignettes de la liste */
+.kw-arme-scene { position: relative; flex: none; height: clamp(190px, 38vh, 460px); border-radius: 14px; background: radial-gradient(ellipse at 50% 60%, rgba(120, 90, 200, 0.28), rgba(10, 14, 18, 0.5) 70%); outline: none; overflow: hidden; }
+.kw-arme-scene:focus-visible { box-shadow: 0 0 0 2px var(--kw-turquoise); }
+.kw-arme-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.kw-arme-canvas:active { cursor: grabbing; }
+.kw-arme-aide { position: absolute; left: 14px; bottom: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--kw-discret); pointer-events: none; }
+.kw-arme-scene-message { margin: 0; padding: 20px; text-align: center; color: var(--kw-discret); }
+.kw-arme-vignette { display: block; width: 100%; height: 56px; object-fit: contain; pointer-events: none; }
+.kw-arme-vignette[hidden] { display: none; }
 
-/* Paramètres : deux sections (onglets « Réglages » / « Commandes »), puis une ligne par réglage */
-.kw-onglets { display: flex; gap: 6px; margin-top: 12px; }
+/* Armoire et Héros : de grandes cartes, une par choix */
+.kw-choix-page { display: flex; flex-direction: column; gap: 14px; }
+.kw-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; align-content: start; }
+.kw-choix-carte { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; min-height: 200px; padding: 20px 22px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); }
+.kw-note-fixe { margin: 6px 0 0; }
+
+/* Paramètres : un menu à gauche (Réglages / Commandes), la section choisie à droite, le tout sur tout l'écran */
 .kw-onglet, .kw-segment, .kw-interrupteur {
   padding: 8px 16px; margin: 0; font-family: var(--kw-police-titre); font-weight: 700; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--kw-discret); background: rgba(255, 255, 255, 0.06); border: 0; border-radius: 999px; cursor: pointer; transition: color 0.15s, background 0.15s;
@@ -127,15 +148,21 @@ export const CSS = `
 .kw-onglet:focus-visible, .kw-segment:focus-visible, .kw-interrupteur:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 2px; }
 .kw-onglet-actif, .kw-segment-actif { color: var(--kw-turquoise); background: rgba(53, 214, 200, 0.14); }
 .kw-interrupteur[aria-checked="true"] { color: #06201d; background: var(--kw-turquoise); }
-.kw-reglages { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
-.kw-reglage { display: grid; grid-template-columns: 210px minmax(0, 1fr) 64px; align-items: center; gap: 14px; font-size: 15px; }
+.kw-param { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; }
+.kw-param-menu { display: flex; flex-direction: column; gap: 8px; align-self: start; }
+.kw-param-menu .kw-onglet { padding: 14px 18px; text-align: left; font-size: 16px; border-radius: 14px; }
+.kw-param-contenu { min-height: 0; padding-right: 8px; overflow-y: auto; }
+.kw-section { padding: 22px 30px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); }
+.kw-groupe .kw-note:empty { display: none; }
+.kw-reglages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
+.kw-groupe { display: flex; flex-direction: column; gap: 22px; padding: 24px 30px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); }
+.kw-groupe-titre { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--kw-sable); }
+.kw-reglage { display: grid; grid-template-columns: 240px minmax(0, 1fr) 72px; align-items: center; gap: 18px; font-size: 18px; }
 .kw-reglage-valeur { text-align: right; font-weight: 700; }
 .kw-curseur { width: 100%; margin: 0; accent-color: var(--kw-turquoise); cursor: pointer; }
 .kw-interrupteur { justify-self: start; font-size: 13px; }
-.kw-segments { grid-column: 2 / 4; display: flex; gap: 6px; }
+.kw-segments { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .kw-segment { flex: 1; }
-.kw-colonne-large .kw-touches { grid-template-columns: auto 1fr auto 1fr; }
-.kw-touches { min-height: 120px; max-height: calc(100vh - 420px); padding-right: 6px; overflow-y: auto; }
 .kw-touche {
   min-width: 104px; padding: 3px 12px; border-radius: 8px; color: var(--kw-sable); font-weight: 700; text-align: center;
   background: rgba(255, 255, 255, 0.07);
@@ -242,7 +269,7 @@ export const CSS = `
 
 /* La page des modes : sans logo ni barre, une flèche « Retour » en haut à gauche, les grandes cartes au milieu. La grille s'adapte au
    nombre de cartes (deux aujourd'hui, côte à côte ; d'autres viendront : elles passent à la ligne). */
-.kw-page-modes { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 3.2% 28px; overflow: hidden; text-align: left; }
+.kw-page-plein { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 3.2% 28px; overflow: hidden; text-align: left; }
 .kw-fleche {
   display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; margin: 0; padding: 10px 22px 10px 16px; border: 0; border-radius: 999px; cursor: pointer;
   font-family: var(--kw-police-titre); font-weight: 700; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kw-texte);
@@ -331,11 +358,19 @@ export const CSS = `
   .kw-colonne { width: 100%; margin: 0; min-width: 0; } /* (sans min-width, une liste longue élargit tout le panneau au-delà de l'écran) */
 }
 @media (max-width: 700px) {
-  .kw-colonne-large .kw-touches { grid-template-columns: auto 1fr; }
-  .kw-armes { grid-template-columns: minmax(0, 1fr); }
+  .kw-page-plein { padding: 12px 16px 16px; overflow-y: auto; }
+  .kw-page-zone, .kw-page-zone > :not(.kw-kicker) { flex: none; }
+  .kw-armurerie, .kw-param { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .kw-armes-liste, .kw-arme-detail, .kw-param-contenu { overflow: visible; }
+  .kw-armes-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kw-arme-detail { padding: 18px 18px; }
+  .kw-param-menu { flex-direction: row; }
+  .kw-param-menu .kw-onglet { padding: 10px 16px; font-size: 14px; }
+  .kw-groupe { padding: 18px 18px; }
   .kw-reglage { grid-template-columns: minmax(0, 1fr) 56px; gap: 6px 10px; }
   .kw-reglage-nom, .kw-interrupteur, .kw-segments { grid-column: 1 / -1; }
-  .kw-page-modes { padding: 12px 16px 16px; }
+  .kw-ligne { grid-template-columns: 110px minmax(0, 1fr); }
+  .kw-touches { grid-template-columns: minmax(0, 1fr); font-size: 15px; }
   .kw-fleche { padding: 8px 18px 8px 14px; font-size: 14px; }
   .kw-modes-cartes { grid-template-columns: 1fr; gap: 12px; }
   .kw-mode-carte { min-height: 150px; }
@@ -353,7 +388,9 @@ export const CSS = `
   .kw-colonne { gap: 10px; }
   .kw-verre { padding: 13px 18px; }
   .kw-verre-titre { font-size: 24px; }
-  .kw-touches { gap: 3px 14px; font-size: 13px; margin-top: 8px; }
+  .kw-touches { gap: 6px 24px; font-size: 15px; }
+  .kw-arme-detail { padding: 16px 20px; gap: 10px; }
+  .kw-groupe { padding: 14px 18px; gap: 12px; }
   .kw-mode-carte { min-height: clamp(200px, 46vh, 360px); }
   .kw-mode-textes { padding: 16px 20px 18px; }
   .kw-bouton-principal { padding: 13px 34px; font-size: 23px; }

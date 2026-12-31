@@ -34,7 +34,7 @@ const RACINE_2 = Math.SQRT2;
 // Renvoie null s'il n'y a aucune boîte utilisable ni limite (aucune limite de monde connue).
 // options.seulementLimites : (facultatif) vrai = la grille couvre SEULEMENT ce rectangle (un secteur) : les boîtes plus loin ne l'agrandissent
 //                      pas, et tout ce qui est dehors est hors grille. Pour une petite partie d'une très grande carte.
-export function creerGrille(colliders, { hauteurSol = null, limites = null, seulementLimites = false } = {}) {
+export function creerGrille(colliders, { hauteurSol = null, limites = null, seulementLimites = false, passages = [] } = {}) {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -66,6 +66,7 @@ export function creerGrille(colliders, { hauteurSol = null, limites = null, seul
     // (hauteurs mesurées depuis le terrain, au centre de la boîte).
     const base = sol((min.x + max.x) / 2, (min.z + max.z) / 2);
     if (max.y <= base + HAUTEUR_MARCHE || min.y >= base + HAUTEUR_BOT) continue;
+    if (b.appui) continue; // (étape 66) appui ou linteau de fenêtre : les bots enjambent les fenêtres, ce n'est pas un obstacle
     boites.push({ minX: min.x, minZ: min.z, maxX: max.x, maxZ: max.z });
   }
   if (!Number.isFinite(minX)) return null;
@@ -116,6 +117,8 @@ export function creerGrille(colliders, { hauteurSol = null, limites = null, seul
   const n = nx * nz;
   return {
     x0, z0, taille, nx, nz, bloque, boites, eau,
+    // (étape 66) portes et fenêtres : { x, z, nx, nz } (milieu, normale unitaire). Voir trouverChemin.
+    passages: (passages ?? []).filter((q) => [q?.x, q?.z, q?.nx, q?.nz].every(Number.isFinite)),
     // Espace de travail de la recherche, réutilisé à chaque fois (pas de mémoire à réallouer à chaque recherche).
     g: new Float32Array(n),
     parent: new Int32Array(n),
@@ -290,7 +293,7 @@ const VOISINS = [
 // Chemin le plus court de depart à arrivee (deux points { x, z }).
 // Renvoie la liste des points à suivre (sans le point de départ, le dernier est l'arrivée), ou null
 // s'il n'y a aucun chemin (cible enfermée, hors de la carte...).
-export function trouverChemin(grille, depart, arrivee) {
+function chercherChemin(grille, depart, arrivee) {
   // 1. Cases de départ et d'arrivée (si on est collé à un mur, on repart de la case libre la plus proche).
   let caseDepart = -1;
   let caseArrivee = -1;
@@ -382,6 +385,51 @@ export function trouverChemin(grille, depart, arrivee) {
   return lisse;
 }
 
+// (étape 66) Les portes étroites et les fenêtres tombent entre deux cases de la grille (cases de 1 m, bloquées à 60 cm d'un mur) :
+// pour la grille, elles sont fermées, alors qu'un bot de 80 cm de large passe très bien. Quand aucun chemin n'existe, on essaie donc
+// de passer par un des passages les plus proches : chemin jusqu'à 1,6 m devant, tout droit à travers, puis chemin depuis l'autre côté.
+const DISTANCE_PASSAGE = 1.6;
+const PASSAGES_ESSAYES = 2;
+const longueurChemin = (pts) => pts.reduce((somme, p, k) => (k ? somme + Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z) : 0), 0);
+function parUnPassage(grille, depart, arrivee) {
+  const proches = grille.passages
+    .map((p) => ({ p, d: Math.hypot(p.x - depart.x, p.z - depart.z) + Math.hypot(p.x - arrivee.x, p.z - arrivee.z) }))
+    .filter((c) => c.d < 250)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, PASSAGES_ESSAYES);
+  let meilleur = null;
+  let meilleureLongueur = Infinity;
+  for (const { p } of proches) {
+    const a = { x: p.x - p.nx * DISTANCE_PASSAGE, z: p.z - p.nz * DISTANCE_PASSAGE };
+    const b = { x: p.x + p.nx * DISTANCE_PASSAGE, z: p.z + p.nz * DISTANCE_PASSAGE };
+    const milieu = { x: p.x, z: p.z };
+    if (!segmentLibre(grille, a.x, a.z, milieu.x, milieu.z) || !segmentLibre(grille, milieu.x, milieu.z, b.x, b.z)) continue;
+    // on essaie les deux sens (de a vers b, de b vers a) : celui dont le chemin d'approche existe et est le plus court gagne
+    for (const [avant, apres] of [[a, b], [b, a]]) {
+      const aller = chercherChemin(grille, depart, avant);
+      if (!aller) continue;
+      const bout = aller[aller.length - 1];
+      if (Math.hypot(bout.x - avant.x, bout.z - avant.z) > 0.05 && !segmentLibre(grille, bout.x, bout.z, avant.x, avant.z)) continue;
+      const suite = chercherChemin(grille, apres, arrivee);
+      if (!suite) continue;
+      const points = [...aller];
+      for (const q of [avant, milieu, apres, ...suite]) { // sans points en double
+        const dernier = points[points.length - 1];
+        if (!dernier || Math.hypot(dernier.x - q.x, dernier.z - q.z) > 0.05) points.push(q);
+      }
+      const longueur = longueurChemin([{ x: depart.x, z: depart.z }, ...points]);
+      if (longueur < meilleureLongueur) { meilleureLongueur = longueur; meilleur = points; }
+    }
+  }
+  return meilleur;
+}
+
+export function trouverChemin(grille, depart, arrivee) {
+  const direct = chercherChemin(grille, depart, arrivee);
+  if (direct || !grille.passages?.length) return direct;
+  return parUnPassage(grille, depart, arrivee);
+}
+
 // ---------------------------------------------------------------------------
 // Le service utilisé par les bots
 // ---------------------------------------------------------------------------
@@ -392,7 +440,7 @@ export function trouverChemin(grille, depart, arrivee) {
 // recherchesParImage : nombre maximum de recherches de chemin par image, pour tous les bots ensemble
 //                      (une recherche prend quelques millisecondes : on les étale pour ne pas faire saccader le jeu).
 // lireLimites peut renvoyer { ..., strict: true } : la grille ne couvre alors que ce rectangle (secteur).
-export function creerNavigation(lireColliders, { recherchesParImage = 2, hauteurSol = null, lireLimites = null } = {}) {
+export function creerNavigation(lireColliders, { recherchesParImage = 2, hauteurSol = null, lireLimites = null, lirePassages = null } = {}) {
   let grille = null;
   let cle = ''; // les limites avec lesquelles la grille a été faite : si le secteur change, on la refait
   let liste = null; // la liste de boîtes avec laquelle la grille a été faite...
@@ -407,7 +455,7 @@ export function creerNavigation(lireColliders, { recherchesParImage = 2, hauteur
       liste = colliders;
       nombre = colliders.length;
       cle = cleActuelle;
-      grille = creerGrille(colliders, { hauteurSol, limites, seulementLimites: Boolean(limites?.strict) });
+      grille = creerGrille(colliders, { hauteurSol, limites, seulementLimites: Boolean(limites?.strict), passages: lirePassages ? lirePassages() : [] });
     }
     return grille;
   }

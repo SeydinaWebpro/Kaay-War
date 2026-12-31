@@ -44,6 +44,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   // Elle lit aussi le relief (world.hauteurSol : collines, lac) et l'étendue de la carte (world.demiTaille).
   const nav = chasse
     ? creerNavigation(() => game.world?.colliders, {
+        lirePassages: () => [...(game.world?.fenetres ?? []), ...(game.world?.portes ?? [])], // (étape 66) portes et fenêtres : voir navigation.js
         hauteurSol: (x, z) => game.world?.hauteurSol?.(x, z) ?? 0,
         lireLimites: () => {
           // En mode Classique : le secteur tiré par le monde (la grille ne couvre que lui). Sinon, toute la carte.
@@ -56,8 +57,10 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     : null;
 
   // Appelée par un bot quand il meurt : on le retire, puis on prévient (contrat : enemy:killed).
+  const cadavres = []; // (étape 65) les bots morts qui finissent de tomber : encore dans la scène, plus dans la liste
   function onKilled(enemy) {
-    game.scene.remove(enemy.object3D);
+    if (enemy.cadavre) cadavres.push(enemy); // il reste visible le temps de sa chute (voir update)
+    else game.scene.remove(enemy.object3D);
     const index = list.indexOf(enemy);
     if (index !== -1) list.splice(index, 1);
     game.events.emit('enemy:killed', { enemy });
@@ -99,6 +102,10 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
 
   // Retire tous les bots, sans points ni enemy:killed.
   function retirerTousLesBots() {
+    for (const enemy of cadavres.splice(0)) {
+      game.scene.remove(enemy.object3D);
+      enemy.libererCadavre();
+    }
     for (const enemy of list.splice(0)) {
       game.scene.remove(enemy.object3D);
       enemy.retirer();
@@ -152,6 +159,13 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
       for (const enemy of list) enemy.update(dt, cible, colliders, list, nav);
+      for (let i = cadavres.length - 1; i >= 0; i--) { // les bots tombés : on joue leur chute, puis on les retire
+        if (cadavres[i].avancerCadavre(dt)) {
+          game.scene.remove(cadavres[i].object3D);
+          cadavres[i].libererCadavre();
+          cadavres.splice(i, 1);
+        }
+      }
       const etat = mode.getState();
       banner.update(etat);
       endScreen.update(etat, dt);

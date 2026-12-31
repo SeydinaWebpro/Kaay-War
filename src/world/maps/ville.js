@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { chargerTexture, materiauTexture, solide, plancher, MaillageBoites, matCouleur } from './outils.js';
 
 // Grande ville (300 x 240 m) : 5 rues nord-sud x 4 rues est-ouest = 30 blocs. « unie » : chaque bâtiment a UNE couleur unie (pas d'images sur les murs).
-export const VILLE1 = { id: 'ville1', nom: 'Grande Ville', cx: -30, cz: -215, demiX: 150, demiZ: 120, niveau: 0.9, graine: 7, unie: true,
+export const VILLE1 = { id: 'ville1', nom: 'Grande Ville', cx: 5, cz: -47, demiX: 150, demiZ: 120, niveau: 0.9, graine: 7, unie: true,
   // rues : [position locale, largeur] ; N-S = x, E-O = z
   rues: { x: [[-105, 8], [-52, 8], [0, 12], [52, 8], [105, 8]], z: [[-75, 10], [-25, 8], [30, 12], [82, 8]] } };
 const COULEURS_UNIES = [0xd8c8a8, 0xb8b8b0, 0xc9a86a, 0xa9b8c4, 0xc08a70, 0xa4a888, 0xe6e0d0, 0x9aa0a8, 0xcdb7a0];

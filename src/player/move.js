@@ -15,6 +15,7 @@
 // Les grandes boîtes de `colliders` (dont les boîtes englobantes du village, créées pour les
 // balles) ne servent PAS au déplacement : elles bloqueraient les portes.
 import { chercherBord, commencer, avancer } from './escalade.js';
+import { chercherFenetre, commencer as commencerEnjambee, avancer as avancerEnjambee, DUREE as DUREE_ENJAMBEE } from './enjambee.js';
 
 const VITESSE_MARCHE = 5;      // mètres par seconde
 const BONUS_MAINS_VIDES = 1.15; // mains vides (armes rangées) : on va 15 % plus vite
@@ -29,6 +30,7 @@ const TAILLE_ACCROUPI = 1.2;
 const YEUX_DEBOUT = 1.7;       // hauteur des yeux au-dessus des pieds
 const YEUX_ACCROUPI = 1.1;
 const YEUX_MORT = 0.4;         // la caméra tombe près du sol
+const MARCHE_MAX = 0.5;         // (étape 66) dans le monde complet : une marche ou une caisse jusqu'à 50 cm se monte en marchant, sans sauter
 const HAUTEUR_PETITE_BOITE = 1.5; // dans le monde complet : en dessous, la boîte bloque comme avant
 const EPS = 1e-4;
 const DUREE_GLISSADE = 0.85;   // secondes
@@ -65,6 +67,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
   let cAvant = false;          // la touche C était-elle enfoncée à l'image précédente ?
   let grimpe = null;           // pendant une escalade : { t, x0, y0, z0, ... } (escalade.js)
   let yeuxDepart = YEUX_DEBOUT;
+  let decalageMarche = 0;      // (étape 66) retard de la caméra après une marche montée (négatif), qui revient à 0
   let attendreRelache = false; // fin d'escalade : Espace doit être relâchée avant de pouvoir sauter (sinon on sauterait du toit tout de suite)
 
   document.addEventListener('keydown', (e) => {
@@ -90,6 +93,8 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     typeof world.resolveMove === 'function' && typeof world.groundHeightAt === 'function';
   // Cette boîte compte-t-elle pour le déplacement ?
   const compte = (b, mondeComplet) => !mondeComplet || b.max.y < HAUTEUR_PETITE_BOITE;
+  // Cette boîte est-elle assez basse pour qu'on monte dessus en marchant (marche d'escalier, bordure) ? Alors elle ne bloque pas de côté.
+  const marchable = (b, mondeComplet) => mondeComplet && auSol && b.max.y <= piedsY + MARCHE_MAX + 1e-3;
 
   // Le joueur (boîte centrée en x,z, pieds à y, hauteur h) touche-t-il cette boîte ?
   // Se toucher juste par une face ne compte pas.
@@ -115,7 +120,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     isCrouching: () => accroupi,
     isSliding: () => glisse !== null,
     isClimbing: () => grimpe !== null,
-    climbProgress: () => (grimpe ? grimpe.t / 2.0 : 0),
+    climbProgress: () => (grimpe ? grimpe.t / (grimpe.enjambee ? DUREE_ENJAMBEE : 2.0) : 0),
     setMainsVides(valeur) { mainsVides = !!valeur; },
     setVisee(valeur) {
       vise = valeur;
@@ -129,7 +134,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
     reset(x, y, z) {
       mort = false;
       accroupi = false;
-      glisse = null; pause = 0; cAvant = false; grimpe = null; attendreRelache = false;
+      glisse = null; pause = 0; cAvant = false; grimpe = null; attendreRelache = false; decalageMarche = 0;
       vitesseVerticale = 0;
       auSol = true;
       piedsY = y;
@@ -171,7 +176,7 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
 
       // --- Escalade en cours : la caméra suit la montée, plus de déplacement libre ---
       if (grimpe) {
-        const e = avancer(grimpe, dt);
+        const e = grimpe.enjambee ? avancerEnjambee(grimpe, dt) : avancer(grimpe, dt);
         camera.position.x = e.x;
         camera.position.z = e.z;
         camera.position.y = grimpe.y0 + yeuxDepart + e.decalageY;
@@ -186,6 +191,14 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
         const bord = chercherBord(world, camera.position.x, camera.position.z, dirX, dirZ, piedsY);
         if (bord) {
           grimpe = commencer(camera.position.x, piedsY, camera.position.z, bord, dirX, dirZ);
+          yeuxDepart = hauteurYeux;
+          vitesseVerticale = 0;
+          return;
+        }
+        // Pas de rebord : une fenêtre ouverte devant nous ? On l'enjambe (enjambee.js).
+        const fenetre = chercherFenetre(world, camera.position.x, camera.position.z, dirX, dirZ, piedsY);
+        if (fenetre) {
+          grimpe = commencerEnjambee(world, camera.position.x, piedsY, camera.position.z, fenetre);
           yeuxDepart = hauteurYeux;
           vitesseVerticale = 0;
           return;
@@ -221,14 +234,14 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       let px = camera.position.x + dx;
       let pz = camera.position.z;
       for (const b of colliders) {
-        if (!compte(b, mondeComplet)) continue;
+        if (!compte(b, mondeComplet) || marchable(b, mondeComplet)) continue;
         if (chevauche(b, px, piedsY, pz, taille)) {
           px = dx > 0 ? b.min.x - RAYON - EPS : b.max.x + RAYON + EPS;
         }
       }
       pz += dz;
       for (const b of colliders) {
-        if (!compte(b, mondeComplet)) continue;
+        if (!compte(b, mondeComplet) || marchable(b, mondeComplet)) continue;
         if (chevauche(b, px, piedsY, pz, taille)) {
           pz = dz > 0 ? b.min.z - RAYON - EPS : b.max.z + RAYON + EPS;
         }
@@ -269,12 +282,14 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
           if (!compte(b, mondeComplet)) continue;
           if (
             chevaucheAPlat(b, px, pz) &&
-            piedsY >= b.max.y - 1e-3 && nouveauY < b.max.y
+            (marchable(b, mondeComplet) || piedsY >= b.max.y - 1e-3) && nouveauY < b.max.y
           ) {
             dessus = dessus === null ? b.max.y : Math.max(dessus, b.max.y);
           }
         }
         if (dessus !== null) {
+          // On vient de monter une marche : la caméra rattrape en douceur au lieu de sauter d'un coup.
+          if (vitesseVerticale <= 0 && dessus > piedsY + 0.02 && dessus - piedsY <= MARCHE_MAX + 0.5) decalageMarche -= dessus - piedsY;
           nouveauY = dessus;
           vitesseVerticale = 0;
           auSol = true;
@@ -298,7 +313,9 @@ export function createMovement(camera, look, solY = 0, world = { colliders: [] }
       const cible = mort ? YEUX_MORT : glisse ? YEUX_GLISSADE : accroupi ? YEUX_ACCROUPI : YEUX_DEBOUT;
       hauteurYeux += (cible - hauteurYeux) * Math.min(1, 12 * dt);
 
-      camera.position.y = piedsY + hauteurYeux;
+      decalageMarche *= Math.exp(-14 * dt);
+      if (Math.abs(decalageMarche) < 0.001) decalageMarche = 0;
+      camera.position.y = piedsY + hauteurYeux + decalageMarche;
     },
   };
 }

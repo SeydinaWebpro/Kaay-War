@@ -41,7 +41,8 @@ import { creerLobby3D } from './lobby3d.js';
 import { MODES, urlImage, lancerLeMode } from './choixMatch.js';
 import { ARMES, ARMES_DEPART } from '../weapons/definitions.js'; // (A) la vraie liste des armes : on la lit, on ne la change pas
 import { creerArmurerie, creerArmoire, creerHeros } from './pagesLobby.js';
-import { creerReglages } from './parametres.js';
+import { creerApercuArmes } from './apercuArme.js';
+import { creerParametres } from './parametres.js';
 
 // Le rappel des touches de l'écran d'accueil : [touche, ce qu'elle fait]
 export const TOUCHES = [
@@ -73,13 +74,14 @@ const NAVIGATION = [
   ['parametres', 'Paramètres'],
 ];
 
-// Les vues qui s'ouvrent depuis la barre du haut (avec leur « ‹ Retour ») et celles dont le panneau est large (listes longues)
-const PAGES_BARRE = ['armurerie', 'armoire', 'heros', 'parametres'];
-const PANNEAUX_LARGES = ['armurerie', 'parametres'];
+// Les PAGES PLEINES : chacune prend tout l'écran, sans logo ni barre, avec seulement la flèche « ← Retour » ; l'accueil, lui, porte la barre du haut.
+// Un clic sur un onglet de la barre (ou sur « Choisir la partie ») ouvre sa page ; la flèche (ou Échap) ramène à l'accueil.
+const PAGES = ['modes', 'armurerie', 'armoire', 'heros', 'parametres'];
 
 // game          : l'objet game du jeu (pause, resume, paused, player, world, events)
 // terminerPartie: fonction qui termine la partie en cours (le mode de jeu : mode.stop())
 // etatPartie    : fonction qui renvoie l'état du mode de jeu ({ resultat, ... }, voir getState() dans modes/waves.js)
+// apercuArmes: (facultatif, pour les tests) l'aperçu 3D de l'Armurerie ; absent = créé avec game.THREE (apercuArme.js), null = pas de 3D
 // apresLancement: (facultatif) appelée avec l'id du mode quand lancerMode a réussi, avant que le jeu reprenne (les bots repartent)
 // urlsImages    : (facultatif, pour les tests) { classique: adresse, 'battle-royale': adresse } à la place des images du dossier privé
 //
@@ -95,7 +97,7 @@ const adresses = {
 const adresse = (nom) => adresses[nom];
 function chercherPhoto() { return adresses['fond.png']; }
 
-export function createMenus({ game, terminerPartie, etatPartie, apresLancement = null, urlsImages = null, urlPhoto = chercherPhoto() }) {
+export function createMenus({ game, terminerPartie, etatPartie, apresLancement = null, urlsImages = null, urlPhoto = chercherPhoto(), apercuArmes }) {
   injecterStyles();
   // Un élément : sa balise, ses classes (voir style.js), son style de position/affichage, son texte
   const element = (tag, classe, css, texte) => {
@@ -192,13 +194,18 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
   majModeAffiche();
 
   // --- Page des modes : une flèche « Retour » et les grandes cartes-images (un clic = on CHOISIT le mode et on revient à l'accueil) ---
-  const pageModes = creerVue('modes', 'kw-page kw-page-modes');
-  const fleche = element('button', 'kw-fleche', '');
-  fleche.setAttribute('aria-label', 'Retour à l’accueil');
-  const signeFleche = element('span', 'kw-fleche-signe', '', '←');
-  signeFleche.setAttribute('aria-hidden', 'true');
-  fleche.append(signeFleche, element('span', 'kw-fleche-texte', '', 'Retour'));
-  fleche.addEventListener('click', () => afficher('accueil'));
+  const classePage = (nom) => `kw-page kw-page-plein kw-page-${nom}`;
+  const creerFleche = () => {
+    const f = element('button', 'kw-fleche', '');
+    f.setAttribute('aria-label', 'Retour à l’accueil');
+    const signe = element('span', 'kw-fleche-signe', '', '←');
+    signe.setAttribute('aria-hidden', 'true');
+    f.append(signe, element('span', 'kw-fleche-texte', '', 'Retour'));
+    f.addEventListener('click', () => afficher('accueil'));
+    return f;
+  };
+  const pageModes = creerVue('modes', classePage('modes'));
+  const fleche = creerFleche();
   const groupeModes = element('div', 'kw-modes-cartes', '');
   groupeModes.setAttribute('role', 'group');
   groupeModes.setAttribute('aria-label', 'Mode de jeu');
@@ -240,60 +247,26 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
   zoneModes.append(element('div', 'kw-kicker kw-kicker-photo', '', 'Choisis ton mode'), groupeModes);
   pageModes.append(fleche, zoneModes);
 
-  // --- Paramètres : deux sections, « Réglages » (sensibilité, champ de vision, volume, radar, qualité) et « Commandes » (le rappel des touches) ---
-  const parametres = creerVue('parametres', 'kw-vue-lobby');
-  const panneauParametres = element('div', 'kw-verre', '');
-  const reglages = creerReglages(element, game);
-  const rappel = element('div', 'kw-touches', '');
-  for (const [touche, action] of TOUCHES) {
-    const ligne = element('div', 'kw-ligne', '');
-    ligne.append(element('span', 'kw-touche', '', touche), element('span', '', '', action));
-    rappel.append(ligne);
-  }
-  const sectionCommandes = element('div', 'kw-section', '');
-  sectionCommandes.append(rappel, element('p', 'kw-note kw-note-fixe', '', 'Les touches ne sont pas encore modifiables.'));
-  const sections = { reglages: reglages.noeud, commandes: sectionCommandes };
-  const barreOnglets = element('div', 'kw-onglets', '');
-  barreOnglets.setAttribute('role', 'tablist');
-  const boutonsOnglets = {};
-  function montrerSection(id) {
-    for (const [nom, noeud] of Object.entries(sections)) {
-      noeud.style.display = nom === id ? '' : 'none';
-      boutonsOnglets[nom].setAttribute('aria-selected', nom === id ? 'true' : 'false');
-      boutonsOnglets[nom].className = nom === id ? 'kw-onglet kw-onglet-actif' : 'kw-onglet';
-    }
-  }
-  for (const [id, texte] of [['reglages', 'Réglages'], ['commandes', 'Commandes']]) {
-    const b = element('button', 'kw-onglet', '', texte);
-    b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => montrerSection(id));
-    boutonsOnglets[id] = b;
-    barreOnglets.append(b);
-  }
-  montrerSection('reglages');
-  const retourParametres = element('button', 'kw-lien', '', '‹ Retour');
-  retourParametres.addEventListener('click', () => afficher('accueil'));
-  panneauParametres.append(element('div', 'kw-kicker', '', 'Ton jeu'), element('h1', 'kw-verre-titre', '', 'Paramètres'), barreOnglets, reglages.noeud, sectionCommandes, retourParametres);
-  parametres.append(panneauParametres);
-  principal.parametres = retourParametres;
-
-  // --- Armurerie, Armoire, Héros : des panneaux comme les commandes, chacun avec son « ‹ Retour » (voir pagesLobby.js) ---
-  const pagesBarre = [
-    ['armurerie', creerArmurerie(element, ARMES, ARMES_DEPART)],
-    ['armoire', creerArmoire(element)],
-    ['heros', creerHeros(element)],
+  // --- Les autres pages pleines : Armurerie, Armoire, Héros, Paramètres (leur contenu est dans pagesLobby.js et parametres.js) ---
+  const reglages = creerParametres(element, game, TOUCHES);
+  const armurerie = creerArmurerie(element, ARMES, ARMES_DEPART, apercuArmes !== undefined ? apercuArmes : creerApercuArmes(game)); // (null = pas de 3D : texte seulement)
+  const autresPages = [
+    ['armurerie', 'Armurerie', armurerie.noeud],
+    ['armoire', 'Armoire', creerArmoire(element)],
+    ['heros', 'Héros', creerHeros(element)],
+    ['parametres', 'Paramètres', reglages.noeud],
   ];
-  for (const [nom, panneau] of pagesBarre) {
-    const v = creerVue(nom, 'kw-vue-lobby');
-    const retour = element('button', 'kw-lien', '', '‹ Retour');
-    retour.addEventListener('click', () => afficher('accueil'));
-    panneau.append(retour);
-    v.append(panneau);
-    principal[nom] = retour;
+  for (const [nom, kicker, contenu] of autresPages) {
+    const page = creerVue(nom, classePage(nom));
+    const f = creerFleche();
+    const zone = element('div', 'kw-page-zone', '');
+    zone.append(element('div', 'kw-kicker kw-kicker-photo', '', kicker), contenu);
+    page.append(f, zone);
+    principal[nom] = f;
   }
 
   const vuesLobby = element('div', 'kw-vues', '');
-  vuesLobby.append(accueil, vues.armurerie, vues.armoire, vues.heros, parametres);
+  vuesLobby.append(accueil);
   const colonne = element('div', 'kw-colonne', '');
   colonne.append(vuesLobby);
   const corps = element('div', 'kw-corps', '');
@@ -309,7 +282,7 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
   principal.pause = boutonReprendre;
   zonePause.append(pause);
 
-  voile.append(fond, lobbyEl, pageModes, zonePause);
+  voile.append(fond, lobbyEl, pageModes, vues.armurerie, vues.armoire, vues.heros, vues.parametres, zonePause);
   document.body.append(voile);
 
   // La vue affichée : 'accueil', 'modes', 'armurerie', 'armoire', 'heros', 'parametres', 'pause', ou 'aucune' (on joue)
@@ -320,35 +293,37 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
   function afficher(nom) {
     vue = nom;
     const surPause = nom === 'pause';
-    const surModes = nom === 'modes';
-    const surLobby = nom === 'accueil' || PAGES_BARRE.includes(nom) || surModes; // l'une des deux pages (fond visible)
+    const surPage = PAGES.includes(nom); // une page pleine (modes, armurerie, armoire, héros, paramètres)
+    const surLobby = nom === 'accueil' || surPage; // l'accueil ou l'une des pages (le fond est visible)
     voile.className = `kw-ecran kw-menu ${surLobby ? 'kw-menu-lobby' : 'kw-menu-pause'}`;
     voile.style.display = nom === 'aucune' ? 'none' : '';
     fond.style.display = surLobby ? '' : 'none';
     zonePause.style.display = surPause ? '' : 'none';
-    // Les deux pages restent toutes les deux là : celle qu'on quitte glisse et s'estompe (classes kw-hors, voir style.js), l'autre arrive.
-    // L'accueil sort vers la droite et la page des modes arrive par la gauche ; au retour, c'est l'inverse.
+    // Toutes les pages restent là : celle qu'on quitte glisse et s'estompe (classes kw-hors, voir style.js), l'autre arrive.
+    // L'accueil sort vers la droite et la page demandée arrive par la gauche ; au retour, c'est l'inverse.
     lobbyEl.style.display = surLobby ? '' : 'none';
-    pageModes.style.display = surLobby ? '' : 'none';
-    lobbyEl.className = surModes ? 'kw-lobby kw-page kw-hors kw-hors-droite' : 'kw-lobby kw-page';
-    pageModes.className = surModes ? 'kw-page kw-page-modes' : 'kw-page kw-page-modes kw-hors kw-hors-gauche';
-    // Dans la page d'accueil, on garde la vue en cours (accueil, armurerie, paramètres…) pendant que la page des modes est là
-    const vueLobby = surModes ? 'accueil' : nom;
-    colonne.className = PANNEAUX_LARGES.includes(nom) ? 'kw-colonne kw-colonne-large' : 'kw-colonne'; // les listes longues (paramètres, armes) : panneau large, sur deux colonnes
-    for (const [id, v] of Object.entries(vues)) if (id !== 'modes') v.style.display = id === vueLobby ? '' : 'none';
+    lobbyEl.className = surPage ? 'kw-lobby kw-page kw-hors kw-hors-droite' : 'kw-lobby kw-page';
+    for (const p of PAGES) {
+      vues[p].style.display = surLobby ? '' : 'none';
+      vues[p].className = p === nom ? classePage(p) : `${classePage(p)} kw-hors kw-hors-gauche`;
+    }
+    // Pendant qu'une page est ouverte, l'accueil garde son contenu (il glisse, il ne disparaît pas d'un coup)
+    const vueLobby = surPage ? 'accueil' : nom;
+    for (const [id, v] of Object.entries(vues)) if (!PAGES.includes(id)) v.style.display = id === vueLobby ? '' : 'none';
     for (const [id, lien] of Object.entries(navLiens)) {
-      if (surLobby && id === vueLobby) { lien.setAttribute('aria-current', 'page'); lien.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } // (sur téléphone la barre défile : l'onglet actif reste visible)
+      if (surLobby && id === vueLobby) lien.setAttribute('aria-current', 'page');
       else lien.removeAttribute('aria-current');
     }
     // Le décor 3D : seulement sur l'accueil et la page des modes (il masque la scène du jeu tant qu'il est là, et la rend ensuite)
     if (surLobby) lobby?.afficher();
     else lobby?.cacher();
+    if (nom === 'armurerie') armurerie.activer(); else armurerie.desactiver(); // la 3D ne tourne que pendant que la page est ouverte
     if (nom === 'parametres') reglages.rafraichir(); // on relit les valeurs actuelles (la touche F9 a pu changer la qualité, par exemple)
     if (nom === 'aucune') {
       document.activeElement?.blur?.(); // le jeu reprend : plus aucun bouton ne doit réagir à Espace ou Entrée
       return;
     }
-    (surModes ? cartesMode[modeChoisi]?.carte : principal[nom])?.focus?.({ preventScroll: true });
+    (nom === 'modes' ? cartesMode[modeChoisi]?.carte : principal[nom])?.focus?.({ preventScroll: true });
   }
 
   // Éteint « Jouer » et « Choisir la partie » pendant le chargement (« Jouer » écrit « Chargement… »)
@@ -432,7 +407,7 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
   // Échap dans une page de la barre ou dans la page des modes : on revient à l'accueil. Le menu pause se ferme avec « Reprendre ».
   document.addEventListener('keydown', (e) => {
     if (e?.key !== 'Escape') return;
-    if (PAGES_BARRE.includes(vue) || vue === 'modes') {
+    if (PAGES.includes(vue)) {
       e.preventDefault?.();
       afficher('accueil');
     }

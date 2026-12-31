@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { chargerTexture, materiauTexture, solide, batiment } from './outils.js';
 import { construireVille } from './ville.js';
 
-export const AEROPORT = { id: 'aeroport', nom: 'Aéroport', cx: 285, cz: -110, demiX: 150, demiZ: 95, niveau: 0.9, rc: 190, unie: true, sansBlocs: true,
+export const AEROPORT = { id: 'aeroport', nom: 'Aéroport', cx: 310, cz: -181, demiX: 150, demiZ: 95, niveau: 0.9, rc: 190, unie: true, sansBlocs: true,
   rues: { x: [], z: [] }, graine: 21, bandes: [[0, -138], [1, 110]], largeurBande: 28, zSpawn: [-3, 45] };
 
 const DOSSIER = './models/private/avions/', TEXTURES = './models/private/textures/avions/';

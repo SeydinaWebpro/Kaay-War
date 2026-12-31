@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { placerModele, PACK_VILLAGE } from './modeles.js';
 import { MaillageBoites, chargerTexture } from './outils.js';
 
-export const VILLAGE = { cx: -105, cz: 240, demiX: 84, demiZ: 62, niveau: 0 };   // le plateau plat (la rue de terre au milieu)
+export const VILLAGE = { cx: -250, cz: -70, demiX: 84, demiZ: 62, niveau: 0 };   // le plateau plat (la rue de terre au milieu)
 const DZ = -30;                                                                   // décalage pour centrer le village du pack
 
 export function construireVillage(ctx, rand) {

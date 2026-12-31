@@ -1,4 +1,4 @@
-// Les pages « Armurerie », « Armoire » et « Héros » du lobby (Claude C).
+// Le contenu des pages « Armurerie », « Armoire » et « Héros » (Claude C) : chacune est une PAGE PLEINE, sans logo ni barre (voir menus.js).
 // Rien n'est inventé ici : l'Armurerie lit la vraie liste des armes de A (src/weapons/definitions.js) et calcule les chiffres à partir
 // des vraies valeurs ; l'Armoire et les Héros montrent ce qui existe vraiment (une seule tenue, un seul héros pour l'instant).
 // Quand B livrera d'autres personnages ou tenues, il suffira de les ajouter aux listes HEROS / TENUES ci-dessous.
@@ -34,47 +34,93 @@ export function fichesArmes(armes, depart = []) {
 }
 
 // element : la fonction de menus.js (balise, classe, css, texte)
-function panneau(element, kicker, titre) {
-  const p = element('div', 'kw-verre', '');
-  p.append(element('div', 'kw-kicker', '', kicker), element('h1', 'kw-verre-titre', '', titre));
-  return p;
-}
-
-export function creerArmurerie(element, armes, depart) {
-  const p = panneau(element, 'Tout ce que tu peux porter', 'Armurerie');
-  const liste = element('div', 'kw-armes', '');
-  for (const f of fichesArmes(armes, depart)) {
-    const carte = element('div', 'kw-arme', '');
-    carte.setAttribute('data-arme', f.nom);
-    const tete = element('div', 'kw-arme-tete', '');
-    tete.append(element('span', 'kw-arme-nom', '', f.nom), element('span', 'kw-arme-etiquette', '', f.depart ? 'Au départ' : 'À ramasser'));
-    carte.append(tete);
-    const stat = (nom, barre, texte) => {
-      const l = element('div', 'kw-stat', '');
-      const piste = element('span', 'kw-stat-piste', '');
-      const rempli = element('span', 'kw-stat-rempli', `width:${Math.round(barre * 100)}%;`);
-      piste.append(rempli);
-      l.append(element('span', 'kw-stat-nom', '', nom), piste, element('span', 'kw-stat-valeur', '', texte));
-      return l;
-    };
-    carte.append(
-      stat('Dégâts', f.barres.degats, f.degats === null ? '—' : String(Math.round(f.degats))),
-      stat('Cadence', f.barres.cadence, f.cadence === null ? '—' : `${un(f.cadence)}/s`),
-      stat('Chargeur', f.barres.chargeur, f.chargeur === null ? '—' : String(f.chargeur)),
-    );
-    const pied = [f.automatique ? 'Rafale' : 'Coup par coup'];
-    if (f.recharge !== null) pied.push(`recharge ${un(f.recharge)} s`);
-    if (f.tirsPourTuer !== null) pied.push(`${f.tirsPourTuer} ${f.tirsPourTuer > 1 ? 'tirs' : 'tir'} pour un bot`);
-    carte.append(element('div', 'kw-arme-pied', '', pied.join(' · ')));
-    liste.append(carte);
+// Armurerie : à gauche la liste des armes (un bouton par arme, avec sa vignette), à droite l'arme choisie en 3D (on la fait tourner) et ses chiffres.
+// `apercu` (apercuArme.js) est facultatif : sans lui (pas de 3D), la page reste en texte. Renvoie { noeud, activer, desactiver }.
+export function creerArmurerie(element, armes, depart, apercu = null) {
+  const racine = element('div', 'kw-armurerie', '');
+  const fiches = fichesArmes(armes, depart);
+  const liste = element('div', 'kw-armes-liste', '');
+  liste.setAttribute('role', 'group');
+  liste.setAttribute('aria-label', 'Armes');
+  const detail = element('div', 'kw-arme-detail', '');
+  detail.setAttribute('aria-live', 'polite');
+  const nomGrand = element('h2', 'kw-arme-grand', '');
+  const etiquette = element('span', 'kw-arme-etiquette', '');
+  const stats = {};
+  const bloc = element('div', 'kw-stats', '');
+  for (const [cle, nom] of [['degats', 'Dégâts'], ['cadence', 'Cadence'], ['chargeur', 'Chargeur']]) {
+    const l = element('div', 'kw-stat', '');
+    const piste = element('span', 'kw-stat-piste', '');
+    const rempli = element('span', 'kw-stat-rempli', '');
+    piste.append(rempli);
+    const valeur = element('span', 'kw-stat-valeur', '');
+    l.append(element('span', 'kw-stat-nom', '', nom), piste, valeur);
+    stats[cle] = { rempli, valeur };
+    bloc.append(l);
   }
-  p.append(liste);
-  return p;
+  const pied = element('div', 'kw-arme-pied', '');
+  let scene = null;
+  if (apercu) {
+    scene = element('div', 'kw-arme-scene', '');
+    scene.setAttribute('tabindex', '0');
+    scene.setAttribute('role', 'img');
+    scene.setAttribute('aria-label', 'Aperçu en 3D de l’arme : glisse avec la souris ou le doigt, ou utilise les flèches gauche et droite, pour la faire tourner');
+    scene.append(element('span', 'kw-arme-aide', '', '↔ Glisse pour tourner'));
+    apercu.monter(scene);
+  }
+  detail.append(...(scene ? [scene] : []), etiquette, nomGrand, bloc, pied);
+
+  const boutons = [];
+  const vignettes = [];
+  let vignettesDemandees = false;
+  function montrer(i) {
+    const f = fiches[i];
+    boutons.forEach((b, k) => { b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); b.className = k === i ? 'kw-arme-bouton kw-arme-actif' : 'kw-arme-bouton'; });
+    nomGrand.textContent = f.nom;
+    etiquette.textContent = f.depart ? 'Au départ' : 'À ramasser';
+    const texte = { degats: f.degats === null ? '—' : String(Math.round(f.degats)), cadence: f.cadence === null ? '—' : `${un(f.cadence)}/s`, chargeur: f.chargeur === null ? '—' : String(f.chargeur) };
+    for (const cle of Object.keys(stats)) { stats[cle].valeur.textContent = texte[cle]; stats[cle].rempli.style.width = `${Math.round(f.barres[cle] * 100)}%`; }
+    const lignes = [f.automatique ? 'Rafale' : 'Coup par coup'];
+    if (f.recharge !== null) lignes.push(`recharge ${un(f.recharge)} s`);
+    if (f.tirsPourTuer !== null) lignes.push(`${f.tirsPourTuer} ${f.tirsPourTuer > 1 ? 'tirs' : 'tir'} pour un bot`);
+    pied.textContent = lignes.join(' · ');
+    detail.setAttribute('data-arme', f.nom);
+    apercu?.afficher(armes[i]);
+  }
+  fiches.forEach((f, i) => {
+    const b = element('button', 'kw-arme-bouton', '');
+    b.setAttribute('data-arme', f.nom);
+    if (apercu) {
+      const img = element('img', 'kw-arme-vignette', '');
+      img.setAttribute('alt', '');
+      img.setAttribute('hidden', '');
+      vignettes[i] = img;
+      b.append(img);
+    }
+    b.append(element('span', 'kw-arme-nom', '', f.nom), element('span', 'kw-arme-etiquette', '', f.depart ? 'Au départ' : 'À ramasser'));
+    b.addEventListener('click', () => montrer(i));
+    boutons.push(b);
+    liste.append(b);
+  });
+  racine.append(liste, detail);
+  if (fiches.length > 0) montrer(0);
+  return {
+    noeud: racine,
+    // À l'ouverture de la page : on lance l'aperçu 3D, et (une seule fois) les vignettes
+    activer() {
+      if (!apercu) return;
+      apercu.activer();
+      if (vignettesDemandees) return;
+      vignettesDemandees = true;
+      apercu.vignettes(armes, (i, url) => { if (vignettes[i] && url) { vignettes[i].setAttribute('src', url); vignettes[i].removeAttribute('hidden'); } });
+    },
+    desactiver() { apercu?.desactiver(); },
+  };
 }
 
-// Armoire et Héros : une carte par choix possible ; celui qui est porté a l'étiquette « Équipé ».
-function creerChoix(element, kicker, titre, choix, note) {
-  const p = panneau(element, kicker, titre);
+// Armoire et Héros : une grande carte par choix possible ; celui qui est porté a l'étiquette « Équipé ».
+function creerChoix(element, choix, note) {
+  const racine = element('div', 'kw-choix-page', '');
   const liste = element('div', 'kw-choix', '');
   choix.forEach((c, i) => {
     const carte = element('div', 'kw-choix-carte', '');
@@ -83,11 +129,11 @@ function creerChoix(element, kicker, titre, choix, note) {
     if (i === 0) carte.append(element('span', 'kw-arme-etiquette kw-equipe', '', 'Équipé'));
     liste.append(carte);
   });
-  p.append(liste, element('p', 'kw-note kw-note-fixe', '', note));
-  return p;
+  racine.append(liste, element('p', 'kw-note kw-note-fixe', '', note));
+  return racine;
 }
 
 export const creerArmoire = (element) =>
-  creerChoix(element, 'Ton apparence', 'Armoire', TENUES, 'Une seule tenue pour le moment. Les nouvelles tenues s’ajouteront ici dès qu’elles seront prêtes.');
+  creerChoix(element, TENUES, 'Une seule tenue pour le moment. Les nouvelles tenues s’ajouteront ici dès qu’elles seront prêtes.');
 export const creerHeros = (element) =>
-  creerChoix(element, 'Qui joues-tu ?', 'Héros', HEROS, 'Un seul héros pour le moment. Les autres s’ajouteront ici dès qu’ils seront prêts.');
+  creerChoix(element, HEROS, 'Un seul héros pour le moment. Les autres s’ajouteront ici dès qu’ils seront prêts.');
