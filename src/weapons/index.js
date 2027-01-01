@@ -312,7 +312,28 @@ export function createWeapons(game, options = {}) {
     a.modele.position.y += y;
     a.modele.rotation.x += rx;
     a.modele.rotation.z += rz;
-    a.mains.gauche.position.y = a.mains.gauche.userData.reposY + gaucheY;
+    // Les mains elles-mêmes (étape 72) : elles bougent par rapport à l'arme, en plus du mouvement de l'arme.
+    const D = a.mains.droite, G = a.mains.gauche;
+    let dRx = 0, dRz = 0, dZ = 0, gRx = 0, gRz = 0, gX = 0, gZ = 0;
+    const tirActuel = a === arme() ? recul * (1 - 0.5 * v) * Math.min(1.5, a.def.recul) : 0;
+    dRx -= 0.1 * tirActuel; dZ += 0.008 * tirActuel;   // tir : le poignet de la main droite se cabre, la main serre la crosse
+    gRx -= 0.05 * tirActuel; gZ += 0.012 * tirActuel;  // la main gauche encaisse le recul et recule un peu
+    if (recharge > 0 && a === arme()) {
+      const p = 1 - recharge / (a.def.dureeRecharge || 1);
+      const fenetre = (d, f) => Math.max(0, Math.sin(Math.max(0, Math.min(1, (p - d) / (f - d))) * Math.PI)); // 0 -> 1 -> 0 entre les instants d et f
+      const chargeur = fenetre(0.25, 0.7);   // la main gauche fait entrer le nouveau chargeur : petit coup vers le haut
+      const armement = fenetre(0.78, 0.98);  // puis elle tire sur la culasse : va-et-vient vers l'arrière
+      gRx += 0.35 * fenetre(0.05, 0.4) - 0.2 * chargeur;
+      gZ += 0.07 * fenetre(0.05, 0.4) + 0.08 * armement;
+      gX += 0.03 * fenetre(0.05, 0.4);
+      dRz -= 0.18 * fenetre(0.1, 0.9); dRx -= 0.12 * fenetre(0.1, 0.9);   // la main droite tourne l'arme pendant que l'autre travaille
+    }
+    D.position.z = (D.userData.reposZ ?? D.position.z) + dZ;
+    D.rotation.x = dRx; D.rotation.z = dRz;
+    G.position.z = (G.userData.reposZ ?? G.position.z) + gZ;
+    G.position.x = (G.userData.reposX ?? G.position.x) + gX;
+    G.rotation.x = gRx; G.rotation.z = gRz;
+    G.position.y = G.userData.reposY + gaucheY;
   }
 
   // Mains vides : les bras se balancent en alternance quand on marche ou court (comme un vrai sprint)

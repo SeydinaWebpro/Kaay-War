@@ -75,7 +75,7 @@ export function creerMains(THREE, def = {}) {
     pouce.position.set(cote === 'droite' ? -0.05 : 0.05, 0.02, -0.02);
     for (const m of [bras, paume, pouce]) m.frustumCulled = false; // collés à la caméra : jamais coupés
     g.add(bras, paume, pouce);
-    g.userData.reposY = pos[1];
+    g.userData.reposX = pos[0]; g.userData.reposY = pos[1]; g.userData.reposZ = pos[2]; // position de repos (l'animation part de là)
     g.userData.boites = [bras, paume, pouce];
     return g;
   }
@@ -94,6 +94,7 @@ export function creerMains(THREE, def = {}) {
     // un peu d'écart avec l'arme (la main gauche descend : son repos suit)
     droite.position.x += ECART_DROITE;
     gauche.position.y -= ECART_GAUCHE;
+    droite.userData.reposX = droite.position.x;
     gauche.userData.reposY = gauche.position.y;
   });
   return { groupe, droite, gauche };
