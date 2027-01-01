@@ -6,15 +6,19 @@ export const MAINS_PAR_DEFAUT = { droite: [0.0, -0.08, 0.12], gauche: [-0.005, -
 const BRAS = { droite: [0.35, -0.45, 0.8], gauche: [-0.5, -0.4, 0.75] }; // direction du bras, de la main vers l'épaule
 const LONGUEUR_BRAS = 0.6;
 
-// Les vraies mains de Neo (neo_mains.glb : bras + main, doigts repliés pour tenir l'arme, repère de l'arme, mètres).
+// Les vraies mains du personnage principal (perso_mains.glb : avant-bras nus + main, doigts refermés, repère de l'arme, mètres ; faites à partir de son modèle Meshy).
 // Chargées une seule fois ; tant qu'elles ne sont pas là (ou si le fichier manque), on garde les boîtes ci-dessous.
-const FICHIER_MAINS = './models/private/characters/neo_mains.glb'; // chemin relatif : marche aussi sur GitHub Pages
+const FICHIER_MAINS = './models/private/characters/perso_mains.glb'; // chemin relatif : marche aussi sur GitHub Pages
 let chargement = null;
-// Taille des mains et des bras de Neo en vue première personne (1 = taille réelle ; trop gros à l'écran : on réduit autour de la paume).
+// Taille des mains et des avant-bras en vue première personne (1 = taille réelle du personnage ; trop gros à l'écran : on réduit autour de la paume).
 // Pour les rendre encore plus petites ou plus grandes, changer ce nombre.
-const TAILLE_MAINS = 0.65;
+const TAILLE_MAINS = 0.7;
+// Écart supplémentaire, en mètres, pour que la main ne rentre pas dans l'arme : la main droite s'éloigne de l'arme vers +x, la gauche descend (-y).
+// Le modèle est déjà posé paume contre la surface ; ce petit écart laisse de la place au matériau de l'arme. Pour les arme par arme : `mains` dans definitions.js.
+const ECART_DROITE = 0.012;
+const ECART_GAUCHE = 0.012;
 
-function chargerMainsNeo() {
+function chargerMains() {
   if (!chargement) {
     chargement = (async () => {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
@@ -57,8 +61,8 @@ export function creerMains(THREE, def = {}) {
   }
   const droite = main('droite'), gauche = main('gauche');
   groupe.add(droite, gauche);
-  // Dès que les mains de Neo sont chargées, elles remplacent les boîtes
-  chargerMainsNeo().then((modele) => {
+  // Dès que les mains du personnage sont chargées, elles remplacent les boîtes
+  chargerMains().then((modele) => {
     if (!modele) return;
     for (const [g, source] of [[droite, modele.droite], [gauche, modele.gauche]]) {
       for (const b of g.userData.boites) g.remove(b);
@@ -67,6 +71,10 @@ export function creerMains(THREE, def = {}) {
       copie.traverse((o) => { o.frustumCulled = false; }); // collées à la caméra : jamais coupées
       g.add(copie);
     }
+    // un peu d'écart avec l'arme (la main gauche descend : son repos suit)
+    droite.position.x += ECART_DROITE;
+    gauche.position.y -= ECART_GAUCHE;
+    gauche.userData.reposY = gauche.position.y;
   });
   return { groupe, droite, gauche };
 }
