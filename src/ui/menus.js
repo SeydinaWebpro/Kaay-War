@@ -37,7 +37,7 @@
 //     est en pause (voir lobby3d.js). Si la 3D ne démarre pas, le fond dégradé reste et tout le reste marche.
 
 import { injecterStyles } from './style.js';
-import { creerLobby3D } from './lobby3d.js';
+import { creerLobby3D, ARME_ID } from './lobby3d.js';
 import { MODES, urlImage, lancerLeMode } from './choixMatch.js';
 import { ARMES, ARMES_DEPART } from '../weapons/definitions.js'; // (A) la vraie liste des armes : on la lit, on ne la change pas
 import { creerArmurerie, creerArmoire, creerHeros } from './pagesLobby.js';
@@ -76,6 +76,24 @@ const NAVIGATION = [
 
 // Les PAGES PLEINES : chacune prend tout l'écran, sans logo ni barre, avec seulement la flèche « ← Retour » ; l'accueil, lui, porte la barre du haut.
 // Un clic sur un onglet de la barre (ou sur « Choisir la partie ») ouvre sa page ; la flèche (ou Échap) ramène à l'accueil.
+// L'arme tenue par le personnage de l'accueil est retenue dans le navigateur (si le stockage est interdit, on garde l'arme du jeu).
+const CLE_ARME_ACCUEIL = 'kaaywar.armeAccueil';
+function lireArmeAccueil() {
+  try {
+    const id = globalThis.localStorage?.getItem(CLE_ARME_ACCUEIL);
+    return ARMES.some((a) => a.modeleId === id) ? id : null; // un identifiant inconnu (liste d'armes changée) est ignoré
+  } catch {
+    return null;
+  }
+}
+function ecrireArmeAccueil(id) {
+  try {
+    globalThis.localStorage?.setItem(CLE_ARME_ACCUEIL, id);
+  } catch {
+    /* tant pis : le choix vaut pour cette visite seulement */
+  }
+}
+
 const PAGES = ['modes', 'armurerie', 'armoire', 'heros', 'parametres'];
 
 // game          : l'objet game du jeu (pause, resume, paused, player, world, events)
@@ -155,8 +173,9 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
     fond.append(photo);
   }
   let lobby = null;
+  let armeAccueil = lireArmeAccueil() ?? ARME_ID; // l'arme que le personnage de l'accueil tient
   try {
-    lobby = creerLobby3D({ conteneur: fond, game });
+    lobby = creerLobby3D({ conteneur: fond, game, armeId: armeAccueil });
   } catch (erreur) {
     console.info('Décor 3D de l’accueil non démarré (le fond dégradé reste) :', erreur?.message ?? erreur);
   }
@@ -249,7 +268,15 @@ export function createMenus({ game, terminerPartie, etatPartie, apresLancement =
 
   // --- Les autres pages pleines : Armurerie, Armoire, Héros, Paramètres (leur contenu est dans pagesLobby.js et parametres.js) ---
   const reglages = creerParametres(element, game, TOUCHES);
-  const armurerie = creerArmurerie(element, ARMES, ARMES_DEPART, apercuArmes !== undefined ? apercuArmes : creerApercuArmes(game)); // (null = pas de 3D : texte seulement)
+  const accueilArme = {
+    armeId: () => armeAccueil,
+    async definir(arme) {
+      armeAccueil = arme.modeleId;
+      ecrireArmeAccueil(armeAccueil);
+      return (await lobby?.definirArme?.(armeAccueil)) ?? 'inchangee'; // pas de décor 3D : le choix est retenu pour la prochaine fois
+    },
+  };
+  const armurerie = creerArmurerie(element, ARMES, ARMES_DEPART, apercuArmes !== undefined ? apercuArmes : creerApercuArmes(game), accueilArme); // (null = pas de 3D : texte seulement)
   const autresPages = [
     ['armurerie', 'Armurerie', armurerie.noeud],
     ['armoire', 'Armoire', creerArmoire(element)],

@@ -36,7 +36,9 @@ export function fichesArmes(armes, depart = []) {
 // element : la fonction de menus.js (balise, classe, css, texte)
 // Armurerie : à gauche la liste des armes (un bouton par arme, avec sa vignette), à droite l'arme choisie en 3D (on la fait tourner) et ses chiffres.
 // `apercu` (apercuArme.js) est facultatif : sans lui (pas de 3D), la page reste en texte. Renvoie { noeud, activer, desactiver }.
-export function creerArmurerie(element, armes, depart, apercu = null) {
+// `accueil` (facultatif, étape 25) : le bouton « Afficher à l'accueil » ; { armeId() : l'identifiant du modèle affiché à l'accueil,
+// definir(arme) : promesse qui change l'arme du personnage de l'accueil et répond 'modele' | 'simple' | 'inchangee' }. Absent : pas de bouton.
+export function creerArmurerie(element, armes, depart, apercu = null, accueil = null) {
   const racine = element('div', 'kw-armurerie', '');
   const fiches = fichesArmes(armes, depart);
   const liste = element('div', 'kw-armes-liste', '');
@@ -68,7 +70,45 @@ export function creerArmurerie(element, armes, depart, apercu = null) {
     scene.append(element('span', 'kw-arme-aide', '', '↔ Glisse pour tourner'));
     apercu.monter(scene);
   }
-  detail.append(...(scene ? [scene] : []), etiquette, nomGrand, bloc, pied);
+  // Le bouton « Afficher à l'accueil » : l'arme choisie est tenue par le personnage de l'accueil (et retenue pour la prochaine fois)
+  const actions = element('div', 'kw-arme-actions', '');
+  const choisir = element('button', 'kw-bouton kw-arme-accueil', '');
+  choisir.setAttribute('type', 'button');
+  const noteAccueil = element('p', 'kw-note kw-arme-accueil-note', '');
+  actions.append(choisir, noteAccueil);
+  detail.append(...(scene ? [scene] : []), etiquette, nomGrand, bloc, pied, ...(accueil ? [actions] : []));
+  let courant = 0;
+  let enCours = false; // un changement d'arme est en train de se faire (le bouton attend)
+  let retour = { i: -1, texte: '' }; // le dernier message utile, pour l'arme à laquelle il se rapporte
+  function majAccueil() {
+    if (!accueil) return;
+    const def = armes[courant];
+    const possible = Boolean(def?.modeleId);
+    actions.style.display = possible ? '' : 'none';
+    const choisie = possible && accueil.armeId() === def.modeleId;
+    choisir.className = choisie ? 'kw-bouton kw-arme-accueil kw-arme-accueil-actif' : 'kw-bouton kw-arme-accueil';
+    choisir.setAttribute('aria-pressed', choisie ? 'true' : 'false');
+    choisir.textContent = enCours ? 'Chargement…' : choisie ? '✓ Affichée à l’accueil' : 'Afficher à l’accueil';
+    if (enCours) choisir.setAttribute('disabled', ''); else choisir.removeAttribute('disabled');
+    const info = retour.i === courant ? retour.texte : '';
+    noteAccueil.textContent = info || (choisie ? 'Retourne à l’accueil (← Retour) pour voir ton personnage la tenir.' : '');
+  }
+  choisir.addEventListener('click', async () => {
+    const i = courant;
+    const def = armes[i];
+    if (!accueil || enCours || !def?.modeleId || accueil.armeId() === def.modeleId) return;
+    enCours = true;
+    majAccueil();
+    let resultat = 'erreur';
+    try { resultat = await accueil.definir(def); } catch { /* on le dit juste en dessous */ }
+    enCours = false;
+    const textes = {
+      simple: 'Le modèle 3D de cette arme n’est pas disponible ici : un fusil simple est affiché à l’accueil à la place.',
+      erreur: 'Impossible de changer l’arme pour le moment.',
+    };
+    retour = { i, texte: textes[resultat] ?? '' };
+    majAccueil();
+  });
 
   const boutons = [];
   const vignettes = [];
@@ -86,6 +126,8 @@ export function creerArmurerie(element, armes, depart, apercu = null) {
     pied.textContent = lignes.join(' · ');
     detail.setAttribute('data-arme', f.nom);
     apercu?.afficher(armes[i]);
+    courant = i;
+    majAccueil();
   }
   fiches.forEach((f, i) => {
     const b = element('button', 'kw-arme-bouton', '');

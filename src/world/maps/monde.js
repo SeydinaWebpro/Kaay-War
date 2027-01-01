@@ -8,14 +8,16 @@ import { construireVillage, VILLAGE } from './secteur-village.js';
 import { construirePort, PORT } from './secteur-port.js';
 import { construireVille, VILLE1 } from './ville.js';
 import { construireAeroport, AEROPORT } from './aeroport.js';
+import { construireBase, BASE } from './secteur-base.js';
+import { construireFerme, FERME, couleurSol } from './secteur-ferme.js';
+import { construireDecor, construirePortEst } from './secteur-decor.js';
 import { ILE_DONNEES as D } from './ile-donnees.js';
 import { ROUTES_IMAGE } from './routes-donnees.js';
 import { creerAmbiance, aleatoire, lisse, chargerTexture, solide } from './outils.js';
 
 // ---- secteurs « plateaux » qui n'ont pas (encore) leur propre fichier ----
 const CAMP = { id: 'camp', nom: 'Forêt & camp', cx: 0, cz: -250, demiX: 70, demiZ: 70, niveau: 0.5 };      // clairière du camp, au pied des montagnes du nord
-const BASE = { id: 'base', nom: 'Base militaire', cx: 140, cz: 224, demiX: 150, demiZ: 93, niveau: 0.8 };   // sud : plateau prêt, bâtiments à venir
-const SITES = [VILLAGE, PORT, VILLE1, AEROPORT, CAMP, BASE];          // plateaux plats
+const SITES = [VILLAGE, PORT, VILLE1, AEROPORT, CAMP, BASE, FERME];          // plateaux plats
 
 const H = 500;                     // demi-taille jouable (carte de 1 km)
 export const info = { id: 'monde', nom: 'Grande Carte', demiTaille: H, modes: ['battle-royale', 'classique'] };
@@ -52,7 +54,18 @@ function versRoute(x, z) {
   }
   return { d: dm, r: rm, i: im, t: tm };
 }
+const PORT_ZONE = { x0: 207, x1: 445, z0: -80, z1: 145 };   // quais et jetées : ce que l'image montre comme terre est du béton plat (0,6 m), le reste de l'eau profonde
 function terrainNaturel(x, z) {
+  const hp = hauteurPort(x, z); if (hp !== null) return hp;
+  return terrainNaturel0(x, z);
+}
+function hauteurPort(x, z) {
+  const P = PORT_ZONE, dd = Math.hypot(Math.max(0, P.x0 - x, x - P.x1), Math.max(0, P.z0 - z, z - P.z1)), w = 1 - lisse(0, 14, dd);
+  if (w <= 0) return null;
+  const s = sdIle(x, z), quai = -4.5 + 5.1 * lisse(-1.6, 1.6, s);                                   // bord de quai presque vertical (3 m de pente)
+  return quai * w + terrainNaturel0(x, z) * (1 - w);
+}
+function terrainNaturel0(x, z) {
   const s = sdIle(x, z), lc = sdLac(x, z), cote = lisse(2, 16, s);
   let h = 1.0 * bruit(x * 0.35, z * 0.35) + 0.35 * bruit(x * 1.7 + 40, z * 1.7 - 11) + 0.9;               // ondulations douces
   for (const [px, pz, r, ht] of PICS) { const s2 = r, d2 = (x - px) ** 2 + (z - pz) ** 2; h += ht * Math.exp(-d2 / (2 * s2 * s2)); }
@@ -74,16 +87,12 @@ NIV_ROUTES = ROUTES.map((R) => { const n = R.map(([x, z]) => hauteurSansRoute(x,
 ROUTES.forEach((R, r) => { for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1]; for (let a = Math.floor((Math.min(ax, bx)) / CELL_R); a <= Math.floor(Math.max(ax, bx) / CELL_R); a++) for (let b = Math.floor(Math.min(az, bz) / CELL_R); b <= Math.floor(Math.max(az, bz) / CELL_R); b++) { const k = a * 4001 + b; if (!GRILLE_R.has(k)) GRILLE_R.set(k, []); GRILLE_R.get(k).push([r, i, ax, az, bx, bz]); } } });
 function hauteurSansRoute(x, z) { return terrainNaturel(x, z); }
 export const hauteurNaturelle = (x, z) => terrainNaturel(x, z);
-const dansVillage = (x, z, m = 0) => SITES.some((P) => Math.abs(x - P.cx) < P.demiX + m && Math.abs(z - P.cz) < P.demiZ + m);
+const dansVillage = (x, z, m = 0) => SITES.some((P) => Math.abs(x - P.cx) < P.demiX + m && Math.abs(z - P.cz) < P.demiZ + m) || (x > PORT_ZONE.x0 - m && x < PORT_ZONE.x1 + m && z > PORT_ZONE.z0 - m && z < PORT_ZONE.z1 + m);
 // plateau plat du secteur : rectangle de niveau constant + 30 m de raccord
 function plateauVillage(x, z, h) {
   for (const P of SITES) {
     const dd = Math.hypot(Math.max(0, Math.abs(x - P.cx) - P.demiX), Math.max(0, Math.abs(z - P.cz) - P.demiZ)), w = 1 - lisse(0, 30, dd);
     if (w > 0) h = h * (1 - w) + P.niveau * w;
-  }
-  {   // bassin du port (côté EST, sur l'océan) : l'eau profonde devant le quai (bord vertical à lx = +64, habillé par le mur de quai)
-    const lx = x - PORT.cx, lz = z - PORT.cz;
-    if (lx > 64 && Math.abs(lz) < PORT.demiZ + 14) { const w = lisse(0, 4, lx - 64) * (1 - lisse(0, 14, Math.abs(lz) - PORT.demiZ)); h = h * (1 - w) - 4.5 * w; }
   }
   return h;
 }
@@ -114,6 +123,7 @@ export function construire(ctx) {
       const fond = lisse(-0.7, -1.6, h); r += (0.5 - r) * fond; gr += (0.48 - gr) * fond; b += (0.38 - b) * fond;
       const rv = Math.abs(sdLac(x, z)); const berge = 1 - lisse(3, 10, rv); r += (0.74 - r) * berge; gr += (0.68 - gr) * berge; b += (0.5 - b) * berge;   // sable et galets au bord de l'eau
       const roche = lisse(0.38, 0.6, pente); r += (0.52 - r) * roche; gr += (0.5 - gr) * roche; b += (0.45 - b) * roche;
+      { const [fr, fg, fb, fw] = couleurSol(x, z); if (fw > 0) { r += (fr - r) * fw; gr += (fg - gr) * fw; b += (fb - b) * fw; } }   // champs de la ferme
       col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
@@ -215,6 +225,10 @@ export function construire(ctx) {
   const indus = construirePort(ctx, rand);
   const ville1 = construireVille(ctx, rand, VILLE1);
   const aero = construireAeroport(ctx, rand);
+  const base = construireBase(ctx, rand);
+  const ferme = construireFerme(ctx, rand);
+  const decor = construireDecor(ctx, rand, { hauteur, camp: CAMP });
+  const portEst = construirePortEst(ctx, rand, { hauteur });
 
   // --- apparitions (classique) : 8 par camp, face à face dans la clairière centrale, 70 m d'écart ---
   const spawnPoints = [], apparitions = [];
@@ -225,7 +239,7 @@ export function construire(ctx) {
   const pointsButin = [], zonesButin = [{ x: CAMP.cx, z: CAMP.cz, rayon: 20, nom: 'Camp' }];
   for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2, x = CAMP.cx + Math.cos(a) * 12, z = CAMP.cz + Math.sin(a) * 12; pointsButin.push({ x: Math.round(x * 10) / 10, y: Math.round(hauteur(x, z) * 10) / 10, z: Math.round(z * 10) / 10, zone: 'Camp' }); }
 
-  zonesButin.push(...village.zonesButin, ...indus.zonesButin, ...ville1.zonesButin, ...aero.zonesButin); pointsButin.push(...village.pointsButin, ...indus.pointsButin, ...ville1.pointsButin, ...aero.pointsButin);
+  zonesButin.push(...village.zonesButin, ...indus.zonesButin, ...ville1.zonesButin, ...aero.zonesButin, ...base.zonesButin, ...ferme.zonesButin, ...decor.zonesButin, ...portEst.zonesButin); pointsButin.push(...village.pointsButin, ...indus.pointsButin, ...ville1.pointsButin, ...aero.pointsButin, ...base.pointsButin, ...ferme.pointsButin, ...decor.pointsButin, ...portEst.pointsButin);
   const avion = createAvion(jeuCarte, H);
   const largages = createLargages(jeuCarte, avion, colliders, ctx.collision);
   const secteurs = [
@@ -234,6 +248,8 @@ export function construire(ctx) {
     { id: 'port', nom: 'Port', modes: ['classique'], limites: { minX: PORT.cx - 66, maxX: PORT.cx + 66, minZ: PORT.cz - 62, maxZ: PORT.cz + 62 }, apparitions: indus.apparitions },
     { id: 'ville1', nom: VILLE1.nom, modes: ['classique'], limites: { minX: VILLE1.cx - VILLE1.demiX - 1, maxX: VILLE1.cx + VILLE1.demiX + 1, minZ: VILLE1.cz - VILLE1.demiZ - 1, maxZ: VILLE1.cz + VILLE1.demiZ + 1 }, apparitions: ville1.apparitions },
     { id: 'aeroport', nom: 'Aéroport', modes: ['classique'], limites: { minX: AEROPORT.cx - AEROPORT.demiX - 1, maxX: AEROPORT.cx + AEROPORT.demiX + 1, minZ: AEROPORT.cz - AEROPORT.demiZ - 1, maxZ: AEROPORT.cz + AEROPORT.demiZ + 1 }, apparitions: aero.apparitions },
+    { id: 'base', nom: BASE.nom, modes: ['classique'], limites: { minX: BASE.cx - BASE.demiX - 1, maxX: BASE.cx + BASE.demiX + 1, minZ: BASE.cz - BASE.demiZ - 1, maxZ: BASE.cz + BASE.demiZ + 1 }, apparitions: base.apparitions },
+    { id: 'ferme', nom: FERME.nom, modes: ['classique'], limites: { minX: FERME.cx - FERME.demiX - 1, maxX: FERME.cx + FERME.demiX + 1, minZ: FERME.cz - FERME.demiZ - 1, maxZ: FERME.cz + FERME.demiZ + 1 }, apparitions: ferme.apparitions },
   ];
   return {
     spawnPoints, avion, largages,
@@ -241,7 +257,7 @@ export function construire(ctx) {
       id: 'monde', nom: 'Grande Carte', demiTaille: H, modes: ['battle-royale', 'classique'],
       apparitions, secteurs, zonesButin, pointsButin, zonePrincipale: { x: CAMP.cx, z: CAMP.cz, rayon: 40 },
       zones: zonesButin.map((z) => ({ nom: z.nom, x: z.x, z: z.z })), lac: { x: -230, z: 190, rayon: 130 }, riviere: [],
-      minimap: { image: './models/private/images/carte-ile.png', largeurPx: 1080, hauteurPx: 864, centrePx: [550, 436], metresParPx: 0.95 },   // image de référence : x = (px - 550) * 0.95, z = (py - 436) * 0.95
+      minimap: { image: './models/private/images/carte-ile.jpg', largeurPx: 1080, hauteurPx: 864, centrePx: [550, 436], metresParPx: 0.95 },   // image de référence : x = (px - 550) * 0.95, z = (py - 436) * 0.95
     },
     update(dt) { ambiance.update(dt); avion.update(dt); largages.update(dt); },
   };

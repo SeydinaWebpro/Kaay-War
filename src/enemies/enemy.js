@@ -45,10 +45,12 @@ const variation = () => 0.8 + 0.4 * (graine = (graine + 0.6180339887) % 1); // e
 // position : THREE.Vector3 (au sol)
 // onDeath(enemy) : appelée une seule fois, au moment où le bot meurt
 // chargerApparence : (facultatif) fonction qui renvoie une promesse de { root, animator } (voir apparence.js)
-export function createEnemy(game, position, onDeath, chargerApparence = null) {
+// camp : 1 = ennemi du joueur (le cas des vagues), 0 = allié du joueur (mode Classique, étape M4a). Un allié n'attaque jamais le joueur :
+// c'est le gestionnaire (index.js) qui lui donne un adversaire, et un ennemi peut aussi recevoir un allié comme cible.
+export function createEnemy(game, position, onDeath, chargerApparence = null, { camp = 1 } = {}) {
   const { THREE } = game;
 
-  const COULEUR_NORMALE = new THREE.Color(0x3b6ea5); // bleu
+  const COULEUR_NORMALE = new THREE.Color(camp === 0 ? 0x3fae6b : 0x3b6ea5); // vert pour un allié, bleu sinon
   const COULEUR_TOUCHE = new THREE.Color(0xff3030); // rouge
   const COULEUR_VISIERE = new THREE.Color(0xffd34d); // jaune
   const COULEUR_ECLAIR = new THREE.Color(0xffffff); // blanc
@@ -71,10 +73,17 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   // Le groupe est ce que les armes de A visent (object3D dans le contrat).
   const object3D = new THREE.Group();
   object3D.add(corps, tete, visiere);
+  // Un allié porte une petite pointe verte au-dessus de la tête : on le reconnaît de loin, même habillé du personnage.
+  const marqueur = camp === 0 ? new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 8), new THREE.MeshBasicMaterial({ color: 0x45e08a })) : null;
+  if (marqueur) {
+    marqueur.rotation.x = Math.PI; // la pointe vers le bas
+    marqueur.position.y = 2.3;
+    marqueur.raycast = () => {}; // les tirs la traversent
+    object3D.add(marqueur);
+  }
   object3D.position.copy(position);
+  let dtImage = 0; // durée de l'image en cours (0 : pose instantanée, à la création) ; déclarée AVANT poserSurLeSol() qui la lit
   poserSurLeSol(); // y = le sol de la carte (colline, plancher), pas forcément 0
-
-  let dtImage = 0; // durée de l'image en cours (0 : pose instantanée, à la création)
   let flash = 0; // temps restant (en secondes) pendant lequel le bot reste rouge
   let eclair = 0; // temps restant pendant lequel la visière reste blanche (il vient de tirer)
   let attente = DELAI_REACTION; // temps restant avant le prochain tir
@@ -87,10 +96,19 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   // Rempli quand le personnage est arrivé : { animator, materiaux, couleurs, materialInvisible, eclairTir }
   let modele = null;
 
+  const pointVise = new THREE.Vector3(); // réutilisé à chaque appel de enemy.pointVise()
+
   const enemy = {
     object3D,
+    camp,
     alive: true,
     health: VIE_MAX,
+
+    // Où viser ce bot quand un bot de l'autre camp le prend pour cible : à hauteur d'yeux, comme la caméra du joueur.
+    pointVise() {
+      const p = object3D.position;
+      return pointVise.set(p.x, p.y + HAUTEUR_YEUX, p.z);
+    },
 
     // Cadavre : null tant que le bot est en vie (ou mort sans animation). Voir die().
     cadavre: null,
@@ -137,7 +155,9 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     // colliders : liste de THREE.Box3 (obstacles fournis par le monde de B).
     // autres : liste des ennemis du jeu (le bot lui-même et les morts sont ignorés).
     // nav : (facultatif) la navigation (voir navigation.js). Sans elle, un bot qui ne voit pas le joueur reste sur place.
-    update(dt, cible, colliders, autres, nav = null) {
+    // victime : (facultatif, étape M4a) le bot de l'autre camp visé. Alors `cible` est son point de visée (victime.pointVise()), et les tirs
+    //   lui font des dégâts à lui, pas au joueur. Sans victime, la cible est le joueur (comme avant).
+    update(dt, cible, colliders, autres, nav = null, victime = null) {
       dtImage = dt;
       const y0 = object3D.position.y;
       const x0 = object3D.position.x; // pour mesurer la vitesse réelle de cette image
@@ -166,7 +186,7 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
           oublierLeChemin(); // la ligne droite est libre : plus besoin du chemin
           avancerVers(cible, dt, obstacles, voisins);
         }
-        attaquer(cible, dt);
+        attaquer(cible, dt, victime);
       } else {
         // Il ne voit pas le joueur : il ne tire pas. Quand il le reverra, il aura un temps de réaction.
         attente = Math.max(attente, DELAI_REACTION);
@@ -391,8 +411,8 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
   // Tire sur le joueur : il faut qu'il soit vivant, à portée, et que le bot le regarde.
   // (Cette fonction n'est appelée que si le bot VOIT le joueur : pas de tir à travers les murs.)
   // Le tir touche toujours : pas de visée approximative pour l'instant.
-  function attaquer(cible, dt) {
-    const joueur = game.player;
+  function attaquer(cible, dt, victime = null) {
+    const joueur = victime ?? game.player; // le joueur, ou le bot de l'autre camp que ce bot a pris pour cible
     const distance = Math.hypot(cible.x - object3D.position.x, cible.z - object3D.position.z);
     const pret =
       joueur &&
@@ -408,7 +428,8 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     attente -= dt;
     if (attente > 0) return;
 
-    joueur.takeDamage(DEGATS_TIR); // CONTRACT.md : le joueur (A) gère sa vie et sa mort
+    if (victime) victime.takeDamage(DEGATS_TIR, { source: enemy });
+    else joueur.takeDamage(DEGATS_TIR); // CONTRACT.md : le joueur (A) gère sa vie et sa mort
     attente = DELAI_TIR;
     materialVisiere.color.copy(COULEUR_ECLAIR); // petit éclair blanc : "il vient de tirer"
     eclair = DUREE_ECLAIR;
@@ -475,6 +496,10 @@ export function createEnemy(game, position, onDeath, chargerApparence = null) {
     corps.geometry.dispose();
     tete.geometry.dispose();
     visiere.geometry.dispose();
+    if (marqueur) {
+      marqueur.geometry.dispose();
+      marqueur.material.dispose();
+    }
     material.dispose();
     materialVisiere.dispose();
     if (modele) {

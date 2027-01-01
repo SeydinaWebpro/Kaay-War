@@ -5,12 +5,18 @@
 // sur un autre PC ou sur le site publié, ils sont absents. Dans ce cas on échoue proprement,
 // et chaque bot garde sa capsule.
 import { loadMioraCharacter } from '../world/characters/miora.js';
+import { chargerHeros } from './heros.js'; // (étape 69, Claude A) le personnage principal : il passe en premier
 
 let dejaSignale = false; // on le dit une seule fois dans la console, pas une fois par bot
 
 // Renvoie une promesse du personnage (ou une promesse qui échoue si les fichiers manquent).
 export async function chargerPersonnage() {
   try {
+    try {
+      return await chargerHeros(); // le personnage principal avec son animation de mort ; s'il manque, on prend celui de Miora
+    } catch (erreurHeros) {
+      if (!dejaSignale) console.info('Personnage principal indisponible pour les bots, repli sur celui de Miora.', erreurHeros?.message ?? erreurHeros);
+    }
     return await loadMioraCharacter();
   } catch (erreur) {
     if (!dejaSignale) {

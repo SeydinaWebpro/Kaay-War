@@ -70,3 +70,23 @@ await game.world.lancerMode('battle-royale')   // grande carte entière : world.
 - Secteurs replacés (repère : x = (px-550)*0.95, z = (py-436)*0.95) : Grande Ville (5,-47), Aéroport (310,-181), Port (272,20) refait en MIROIR : bassin à l'EST sur l'océan, Village (-250,-70), Forêt & camp (0,-250) (classique), Base militaire (140,224) = plateau plat pour l'instant (bâtiments à venir).
 - Supprimés : la Ville de l'Ouest et l'ancienne rivière (absentes de l'image).
 - `carte.minimap` : image de référence + calibration pour la mini-carte (Claude A).
+
+## Étape B68 : base militaire (secteur-base.js)
+Au sud de la carte (centre 140, 224 ; 300 x 186 m ; niveau 0,8) : route de ceinture et croix centrale, 2 grands hangars entrables, dôme radar, héliport « H », 4 casernes, 3 entrepôts, dépôt (caisse jaune), 4 miradors à escalier (plate-forme à 6 m), camions, jeeps, 2 chars, sacs de sable aux portes. Classique : 8 apparitions par camp, ouest contre est (≈250 m).
+
+## Étape B69 : ferme (secteur-ferme.js)
+Nord-ouest (centre -271, -200 ; 244 x 136 m, plateau plat niveau 0,5) : champs PEINTS dans la couleur du terrain (vert, blé, ocre, terre labourée, sillons) séparés par des chemins de terre ; 7 fermes entrables, 3 granges entrables, 3 silos, 4 tracteurs avec remorque. Classique : 8 apparitions par camp (ouest contre est). Le village du pack est juste au sud.
+
+## Étape B70 : décors (secteur-decor.js)
+- Lac : 2 pontons en planches (rive -> île du nord et île du sud), cabane de pêcheur sur la grande île, butin « Lac : îles ».
+- Cascade au nord du lac : falaise de roche + nappe d'eau claire + écume.
+- Tour radio rouge et blanche (42 m) au nord-ouest, sur le promontoire (+ cabane, butin).
+- Camp de la forêt : 4 cabanes, 4 tentes, feu de camp, troncs.
+- ile-donnees.js corrigé : le coin nord-ouest de la côte était coupé par le logo de l'image (le promontoire de la tour radio est maintenant de la terre).
+
+## Étape B71 : port refait d'après l'image
+- Terrain du port (monde.js, zone x 207..445, z -80..145) : tout ce que l'image montre comme terre (quais, 3 jetées, dock du sud) est du béton plat à 0,6 m ; l'eau est profonde (bord de quai presque vertical). L'ancien bassin creusé et le cargo collé au quai sont supprimés.
+- secteur-decor.js : piles de conteneurs sur les jetées, 3 grues jaunes en bout de jetée, 3 navires amarrés (décor), butin « Port : jetées ». secteur-port.js : quai, portiques, conteneurs, entrepôt inchangés.
+
+## Étape B72 : mini-carte
+L'image de référence (nettoyée : logo et panneaux retirés de la mer) est dans public/models/private/images/carte-ile.jpg ; `carte.minimap` donne sa calibration (px = x / 0,95 + 550 ; py = z / 0,95 + 436). Voir MESSAGE-POUR-CLAUDE-A.md.

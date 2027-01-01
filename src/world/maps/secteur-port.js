@@ -1,4 +1,4 @@
-// Secteur « port » (Claude B) : quai en béton au bord de la mer, conteneurs bien alignés avec TES images (container_*_cote / _bout), 2 portiques, un cargo à quai,
+// Secteur « port » (Claude B) : quai en béton au bord de la mer, conteneurs bien alignés avec TES images (container_*_cote / _bout), 2 portiques, (le cargo et les jetées sont dans secteur-decor.js),
 // un entrepôt entrable, 2 cuves, tonneaux et caisses. Posé sur un plateau (niveau 0,6 m) ; le bassin devant le quai est creusé dans monde.js (plateauVillage).
 import * as THREE from 'three';
 import { chargerTexture, solide, plancher as plancher0, escalier as escalier0, batiment } from './outils.js';
@@ -38,10 +38,6 @@ export function construirePort(ctx, rand) {
   const jaune = mat({ color: 0xd9ad1f });
   for (const lx of [-46, 46]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 118), jaune); l.rotation.x = -Math.PI / 2; l.position.set(W(lx), N0 + 0.06, cz); scene.add(l); }
   const beton = mat({ map: tex('sol_trottoir.jpg', 30, 2), color: 0xb8b8b2 });
-  const mur = new THREE.Mesh(new THREE.BoxGeometry(0.8, 5.5, 120), beton); mur.position.set(W(-65.4), N0 + 0.3 - 2.75, cz); scene.add(mur);   // mur de quai (descend sous l'eau)
-  const bord = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 120), mat({ color: 0x9d9d96 })); bord.position.set(W(-64.8), N0 + 0.25, cz); scene.add(bord);
-  solide(ctx, W(-66), Z(-60), W(-64.2), Z(60), N0, N0 + 1.1);                                                        // garde-corps invisible : on ne tombe pas à l'eau
-  for (let k = -55; k <= 55; k += 22) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.9, 10), mat({ color: 0x2a2a2a })); b.position.set(W(-63.6), N0 + 0.5, Z(k)); scene.add(b); }   // bittes d'amarrage
 
   // --- rails des portiques (sol_rails) ---
   for (const lx of [-59, -51]) {
@@ -56,21 +52,6 @@ export function construirePort(ctx, rand) {
     boite(-61, lz - 6, -49, lz + 6, N0 + 29, N0 + 31, rouge, { collide: false });                       // chevêtre
     boite(-95, lz - 1.1, -48, lz + 1.1, N0 + 30.4, N0 + 32.2, orange, { collide: false });             // flèche au-dessus de l'eau
     boite(-72, lz - 1.8, -66, lz + 1.8, N0 + 26, N0 + 30.4, rouge, { collide: false });                // chariot / cabine
-  }
-
-  // --- cargo à quai (décor) : coque, pont, passerelle, cheminée, pile de conteneurs ---
-  {
-    const coque = mat({ color: 0x3a1f1c }), blanc = mat({ color: 0xe9e9e4 }), ligne = mat({ color: 0xc8c8c0 });
-    const hx0 = -90, hx1 = -66.5, y0 = -3.5, y1 = N0 + 5.5;
-    boite(hx0, -62, hx1, 62, y0, y1, coque);
-    boite(hx0 - 0.02, -62, hx1 + 0.02, 62, -0.9, -0.4, mat({ color: 0xb23a2a }), { collide: false });     // ligne de flottaison
-    boite(hx0 + 0.5, -58, hx1 - 0.5, 58, y1, y1 + 0.3, mat({ color: 0x8a8a84 }), { collide: false });     // pont
-    boite(-88, -58, -70, -42, y1, y1 + 14, blanc, { collide: false });                                     // château (arrière)
-    boite(-86, -56, -72, -44, y1 + 14, y1 + 16, ligne, { collide: false });
-    boite(-80, -50, -77, -47, y1 + 16, y1 + 21, mat({ color: 0xc23b22 }), { collide: false });             // cheminée
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 8; b++) for (let n = 0; n < 2 + (a + b) % 2; n++) {    // conteneurs sur le pont : instanciés plus bas
-      ctx._pontCargo = ctx._pontCargo ?? []; ctx._pontCargo.push([-85 + a * 6.1 * 0.4 + a * 2.6 - 0.4 * a, -34 + b * 8.2 - 0 , y1 + 0.3 + n * CH, a]);
-    }
   }
 
   // --- conteneurs : 10 couleurs = 10 objets instanciés (côtés et bouts avec tes images), blocs alignés au cordeau ---
@@ -109,11 +90,6 @@ export function construirePort(ctx, rand) {
       instances[c].forEach(([lx, lz, y], i) => { o.position.set(W(lx), y + CH / 2, Z(lz)); o.rotation.set(0, 0, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
       mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
     });
-    // conteneurs sur le cargo (simples boîtes colorées, décor)
-    const pont = ctx._pontCargo ?? []; delete ctx._pontCargo;
-    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(CW, CH, CL), mat({ color: 0xffffff }), Math.max(1, pont.length)), col = new THREE.Color();
-    pont.forEach(([lx, lz, y, a], i) => { o.position.set(W(lx), y + CH / 2, Z(lz + 4)); o.rotation.set(0, 0, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt?.(i, col.set([0xb5412f, 0x2f5f8f, 0x3f7a4a, 0xc9a03a, 0x7a7a7a][(i * 7 + a) % 5])); });
-    m.count = pont.length; scene.add(m);
   }
 
   // --- entrepôt entrable (images hangar_mur / hangar_toit), 2 cuves blanches (citerne.jpg), caisses et tonneaux ---

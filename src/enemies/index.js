@@ -38,7 +38,8 @@ function positionsDuMonde(game, memoire) {
 //   chasse    : false = les bots qui ne voient pas le joueur restent sur place (comportement d'avant l'étape C10)
 export function createEnemies(game, { apparence = chargerPersonnage, chasse = true } = {}) {
   const { THREE } = game;
-  const list = []; // les ennemis actuellement dans le jeu
+  const list = []; // les ennemis actuellement dans le jeu (c'est cette liste que les armes de A visent)
+  const allies = []; // (étape M4a) les bots du camp du joueur : volontairement PAS dans `list`, pour que le joueur ne leur tire pas dessus
   const sansPoint = { averti: false }; // pour ne prévenir qu'une fois quand la carte n'a aucun point d'apparition
   // La navigation : elle lit les obstacles du monde (world.colliders) quand un bot en a besoin.
   // Elle lit aussi le relief (world.hauteurSol : collines, lac) et l'étendue de la carte (world.demiTaille).
@@ -61,15 +62,19 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   function onKilled(enemy) {
     if (enemy.cadavre) cadavres.push(enemy); // il reste visible le temps de sa chute (voir update)
     else game.scene.remove(enemy.object3D);
-    const index = list.indexOf(enemy);
-    if (index !== -1) list.splice(index, 1);
-    game.events.emit('enemy:killed', { enemy });
+    const camp = enemy.camp ?? 1;
+    const liste = camp === 0 ? allies : list;
+    const index = liste.indexOf(enemy);
+    if (index !== -1) liste.splice(index, 1);
+    // Un ennemi tué : enemy:killed (contrat, avec le butin et les points). Un allié tué : ally:killed (nouvel événement, étape M4a).
+    game.events.emit(camp === 0 ? 'ally:killed' : 'enemy:killed', { enemy });
   }
 
-  function spawn(position) {
-    const enemy = createEnemy(game, position, onKilled, apparence);
+  // options.camp : 1 = ennemi (par défaut, comme toujours), 0 = allié du joueur (mode Classique)
+  function spawn(position, { camp = 1 } = {}) {
+    const enemy = createEnemy(game, position, onKilled, apparence, { camp });
     game.scene.add(enemy.object3D);
-    list.push(enemy);
+    (camp === 0 ? allies : list).push(enemy);
     return enemy;
   }
 
@@ -106,7 +111,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
       game.scene.remove(enemy.object3D);
       enemy.libererCadavre();
     }
-    for (const enemy of list.splice(0)) {
+    for (const enemy of list.splice(0).concat(allies.splice(0))) {
       game.scene.remove(enemy.object3D);
       enemy.retirer();
     }
@@ -134,8 +139,23 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   const cleTerrain = () => `${game.world?.carte?.id ?? ''}|${cleLimites(limitesDuSecteur(game.world))}`;
   let cleConnue = cleTerrain();
 
+  // Le bot vivant le plus proche de `bot` dans `liste` : { bot, d2 } (d2 = distance à plat au carré), ou null
+  function plusProche(bot, liste) {
+    const p = bot.object3D.position;
+    let meilleur = null;
+    let d2m = Infinity;
+    for (const autre of liste) {
+      if (!autre.alive) continue;
+      const q = autre.object3D.position;
+      const d2 = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+      if (d2 < d2m) { d2m = d2; meilleur = autre; }
+    }
+    return meilleur ? { bot: meilleur, d2: d2m } : null;
+  }
+
   return {
     list,
+    allies, // les bots du camp du joueur (vide tant qu'aucun n'a été créé avec spawn(position, { camp: 0 }))
     spawn,
     mode,
     nav, // la navigation des bots (null si chasse: false)
@@ -158,7 +178,30 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
       // Les obstacles viennent du monde de B (CONTRACT.md : world.colliders).
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
-      for (const enemy of list) enemy.update(dt, cible, colliders, list, nav);
+      if (allies.length === 0) {
+        for (const enemy of list) enemy.update(dt, cible, colliders, list, nav);
+      } else {
+        // (étape M4a) Deux camps : chaque ennemi vise le plus proche entre le joueur (s'il est en vie) et un allié ;
+        // chaque allié vise l'ennemi le plus proche. Tous se contournent entre eux (liste `tous`).
+        const tous = [...list, ...allies];
+        const fini = Boolean(mode.getState().resultat);
+        const joueurVivant = cible && !(game.player?.health <= 0);
+        for (const enemy of list) {
+          let versCible = joueurVivant ? cible : undefined;
+          let victime = null;
+          const a = fini ? null : plusProche(enemy, allies);
+          if (a) {
+            const p = enemy.object3D.position;
+            const dJoueur = versCible ? (versCible.x - p.x) ** 2 + (versCible.z - p.z) ** 2 : Infinity;
+            if (a.d2 < dJoueur) { versCible = a.bot.pointVise(); victime = a.bot; }
+          }
+          enemy.update(dt, versCible, colliders, tous, nav, victime);
+        }
+        for (const ally of allies.slice()) { // (copie : un événement déclenché par une mort peut faire réapparaître un allié pendant la boucle)
+          const e = fini ? null : plusProche(ally, list);
+          ally.update(dt, e ? e.bot.pointVise() : undefined, colliders, tous, nav, e ? e.bot : null);
+        }
+      }
       for (let i = cadavres.length - 1; i >= 0; i--) { // les bots tombés : on joue leur chute, puis on les retire
         if (cadavres[i].avancerCadavre(dt)) {
           game.scene.remove(cadavres[i].object3D);

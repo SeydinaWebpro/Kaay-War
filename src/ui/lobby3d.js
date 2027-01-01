@@ -12,6 +12,9 @@
 // on retombe sur un soldat et un fusil en formes simples (soldat.js). Si WebGL ne démarre pas, il n'y a juste pas de 3D :
 // le fond dégradé de l'accueil (CSS) reste, et tous les boutons marchent quand même.
 //
+// (étape 25) L'arme tenue à l'accueil se change : creerLobby3D({ armeId }) au départ, lobby.definirArme(id) ensuite (page Armurerie).
+// Si le modèle de l'arme manque, on garde un fusil simple (état « simple ») ; si le décor n'a pas de personnage animé, rien ne change.
+//
 // Réglages à retoucher « à l'œil » : en haut de ce fichier (caméra, place du personnage, arme) et dans pose.js (REGLAGES).
 import * as THREE from 'three';
 import { construireDecor } from './decor3d.js';
@@ -29,12 +32,12 @@ const DUREE_ENTREE = 0.9; // secondes : le personnage glisse en place quand il e
 // Les chargements par défaut : on ne les importe qu'au moment de s'en servir, pour qu'un fichier de B qui manque ou qui plante
 // ne fasse jamais échouer le chargement des menus.
 async function chargerPersonnageParDefaut() {
-  // (étape 67, Claude A) Neo, le personnage principal, en premier ; s'il manque (fichiers hors GitHub), l'ancien personnage de Miora.
+  // (étapes 67 et 69, Claude A) le personnage principal, en premier ; s'il manque (fichiers hors GitHub), l'ancien personnage de Miora.
   try {
-    const { chargerNeo } = await import('../enemies/neo.js');
-    return await chargerNeo({ arme: false });
+    const { chargerHeros } = await import('../enemies/heros.js');
+    return await chargerHeros({ arme: false });
   } catch (erreur) {
-    console.info('Neo indisponible pour l’accueil, repli sur le personnage de Miora.', erreur?.message ?? erreur);
+    console.info('Personnage principal indisponible pour l’accueil, repli sur le personnage de Miora.', erreur?.message ?? erreur);
   }
   const { loadMioraCharacter } = await import('../world/characters/miora.js');
   return loadMioraCharacter();
@@ -53,11 +56,12 @@ export function creerLobby3D({
   game,
   chargerPersonnage = chargerPersonnageParDefaut,
   chargerArme = chargerArmeParDefaut,
+  armeId = ARME_ID, // l'arme tenue au départ (celle que le joueur a choisie dans l'Armurerie, sinon le fusil du jeu)
   pixelRatioMax = 1.5,
   fenetre = globalThis.window,
 }) {
-  const etat = { disponible: false, visible: false, personnage: 'attente', arme: 'attente', pose: 'attente', erreur: null, images: 0 };
-  const inactif = { disponible: false, chargement: Promise.resolve(), afficher() {}, cacher() {}, redimensionner() {}, liberer() {}, etat: () => etat };
+  const etat = { disponible: false, visible: false, personnage: 'attente', arme: 'attente', armeId, pose: 'attente', erreur: null, images: 0 };
+  const inactif = { disponible: false, chargement: Promise.resolve(), afficher() {}, cacher() {}, redimensionner() {}, liberer() {}, definirArme: () => Promise.resolve('indisponible'), etat: () => etat };
   if (typeof fenetre?.addEventListener !== 'function' || typeof fenetre.requestAnimationFrame !== 'function') {
     etat.erreur = 'pas de fenêtre : pas de décor 3D';
     return inactif; // (page sans navigateur : tests, outils) rien à dessiner, et rien à signaler
@@ -94,11 +98,54 @@ export function creerLobby3D({
   let entree = 0; // 0 → 1 : apparition du personnage
   let personnageLibre = null; // ce qu'il faudra libérer
   let charge = false;
+  let racinePerso = null; // le personnage animé (reste null si on est retombé sur le soldat simple)
+  let armeActuelle = null; // le modèle de l'arme tenue (enfant de `perso`)
+  let armeAffichee = null; // l'identifiant de l'arme réellement dans les mains (null : pas encore chargée)
+  let changements = 0; // compte les changements d'arme : un chargement dépassé par un choix plus récent est ignoré
+
+  // Met l'arme dans les mains du personnage : la première fois, puis à chaque changement d'arme (étape 25)
+  function equiper(arme, bouche) {
+    const root = racinePerso;
+    arme.position.set(0, 0, 0);
+    arme.quaternion.identity();
+    const dimensions = mesurerArme(arme, bouche);
+    perso.add(arme);
+    armeActuelle = arme;
+    perso.updateWorldMatrix(true, true);
+    // On essaie la posture préférée, puis des attitudes plus faciles à tenir, jusqu'à ce que les deux mains arrivent sur l'arme
+    const bilan = []; // pour comprendre pourquoi la pose échoue sur le vrai squelette (affiché dans la console)
+    for (const attitude of ATTITUDES) {
+      const essai = creerPose({ perso, racine: root, arme, dimensions, reglages: { ...REGLAGES, ...attitude } });
+      bilan.push(essai ? { ok: essai.ok, ecart: Math.round(essai.ecart * 1000) / 1000, essai: essai.essai, effort: Math.round(essai.effort * 100) / 100 } : null);
+      if (essai?.ok) {
+        pose = essai;
+        break;
+      }
+      essai?.liberer();
+    }
+    if (pose) {
+      etat.pose = 'deux-mains';
+    } else {
+      suivreMain = tenirDansLaMainDroite({ perso, racine: root, arme });
+      if (suivreMain) {
+        etat.pose = 'main-droite';
+        suivreMain();
+      } else {
+        etat.pose = 'aucune';
+        arme.position.set(-0.18, 0.95, 0.3);
+      }
+    }
+    if (etat.pose !== 'deux-mains') {
+      const d = dimensions;
+      console.info('Lobby 3D : pose à deux mains impossible, repli « ' + etat.pose + ' ». Détails pour le réglage :', JSON.stringify({ attitudes: bilan, arme: { longueur: d?.longueur, hauteurCanon: d?.hauteurCanon } }));
+    }
+  }
 
   // --- Chargement (une seule fois, en tâche de fond) ---
   async function charger() {
     const essayer = (f, ...args) => new Promise((resoudre) => resoudre(f(...args))); // une erreur immédiate devient un refus, comme les autres
-    const [persoRes, armeRes] = await Promise.allSettled([essayer(chargerPersonnage), essayer(chargerArme, ARME_ID)]);
+    const armeDemandee = etat.armeId; // (un choix fait pendant le chargement change etat.armeId : celle-ci est celle qu'on charge ici)
+    const [persoRes, armeRes] = await Promise.allSettled([essayer(chargerPersonnage), essayer(chargerArme, armeDemandee)]);
     try {
       let arme = null;
       let bouche = null;
@@ -112,43 +159,14 @@ export function creerLobby3D({
         bouche = simple.bouche;
         etat.arme = 'simple';
       }
+      armeAffichee = armeDemandee;
       if (persoRes.status === 'fulfilled' && persoRes.value?.root) {
         const { root, animator } = persoRes.value;
         animateur = animator ?? null;
         perso.add(root);
-        arme.position.set(0, 0, 0);
-        arme.quaternion.identity();
-        const dimensions = mesurerArme(arme, bouche);
-        perso.add(arme);
-        perso.updateWorldMatrix(true, true);
-        // On essaie la posture préférée, puis des attitudes plus faciles à tenir, jusqu'à ce que les deux mains arrivent sur l'arme
-        const bilan = []; // pour comprendre pourquoi la pose échoue sur le vrai squelette (affiché dans la console)
-        for (const attitude of ATTITUDES) {
-          const essai = creerPose({ perso, racine: root, arme, dimensions, reglages: { ...REGLAGES, ...attitude } });
-          bilan.push(essai ? { ok: essai.ok, ecart: Math.round(essai.ecart * 1000) / 1000, essai: essai.essai, effort: Math.round(essai.effort * 100) / 100 } : null);
-          if (essai?.ok) {
-            pose = essai;
-            break;
-          }
-          essai?.liberer();
-        }
-        if (pose) {
-          etat.pose = 'deux-mains';
-        } else {
-          suivreMain = tenirDansLaMainDroite({ perso, racine: root, arme });
-          if (suivreMain) {
-            etat.pose = 'main-droite';
-            suivreMain();
-          } else {
-            etat.pose = 'aucune';
-            arme.position.set(-0.18, 0.95, 0.3);
-          }
-        }
+        racinePerso = root;
+        equiper(arme, bouche);
         etat.personnage = 'modele';
-        if (etat.pose !== 'deux-mains') {
-          const d = dimensions;
-          console.info('Lobby 3D : pose à deux mains impossible, repli « ' + etat.pose + ' ». Détails pour le réglage :', JSON.stringify({ attitudes: bilan, arme: { longueur: d?.longueur, hauteurCanon: d?.hauteurCanon } }));
-        }
       } else {
         const soldat = construireSoldat();
         perso.add(soldat.groupe);
@@ -178,6 +196,58 @@ export function creerLobby3D({
     }
   }
   const chargement = charger();
+
+  // --- Changer l'arme tenue (page Armurerie, étape 25) ---
+  // Libère un modèle fabriqué sur place (le fusil simple) : les modèles chargés par B sont partagés, eux, on n'y touche pas.
+  const jeter = (objet) => objet.traverse?.((n) => {
+    n.geometry?.dispose?.();
+    for (const m of [].concat(n.material ?? [])) m.dispose?.();
+  });
+  // Renvoie une promesse : 'modele' (le vrai modèle est dans les mains), 'simple' (son modèle manque : fusil simple à la place),
+  // 'inchangee' (rien à faire : même arme, ou pas de personnage animé), 'depassee' (un choix plus récent est arrivé entre-temps).
+  async function changerArme(id) {
+    const numero = ++changements;
+    etat.armeId = id;
+    await chargement; // on attend la fin du premier chargement (personnage compris)
+    if (numero !== changements) return 'depassee';
+    if (!racinePerso || !etat.disponible) return 'inchangee';
+    if (id === armeAffichee) return etat.arme;
+    let arme = null;
+    let bouche = null;
+    let genre = 'modele';
+    try {
+      const chargee = await new Promise((resoudre) => resoudre(chargerArme(id)));
+      if (!chargee?.modele) throw new Error('pas de modèle');
+      arme = chargee.modele;
+      bouche = chargee.bouche;
+    } catch {
+      const simple = fusilSimple();
+      arme = simple.modele;
+      bouche = simple.bouche;
+      genre = 'simple';
+    }
+    if (numero !== changements || !etat.disponible) {
+      if (genre === 'simple') jeter(arme);
+      return 'depassee';
+    }
+    try {
+      pose?.liberer?.(); // les bras reviennent au repos avant la nouvelle pose
+      pose = null;
+      suivreMain = null;
+      if (armeActuelle) {
+        perso.remove(armeActuelle);
+        if (etat.arme === 'simple') jeter(armeActuelle);
+      }
+      etat.arme = genre;
+      armeAffichee = id;
+      equiper(arme, bouche);
+    } catch (erreur) {
+      // Comme au premier chargement : un défaut de pose ne doit jamais casser l'accueil
+      etat.erreur = `arme : ${erreur?.message ?? erreur}`;
+      console.info('Changement d’arme à l’accueil impossible :', etat.erreur);
+    }
+    return genre;
+  }
 
   // --- Taille et cadrage ---
   function redimensionner() {
@@ -292,6 +362,10 @@ export function creerLobby3D({
       return etat.disponible;
     },
     chargement, // une promesse : finie quand le personnage est prêt (ou quand on a renoncé)
+    definirArme: changerArme, // (étape 25) change l'arme tenue par le personnage ; voir changerArme ci-dessus
+    get armeId() {
+      return etat.armeId;
+    },
     afficher() {
       if (!etat.disponible) return;
       etat.visible = true;

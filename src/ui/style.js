@@ -111,7 +111,7 @@ export const CSS = `
 .kw-arme-bouton:hover { background: rgba(255, 255, 255, 0.1); }
 .kw-arme-bouton:focus-visible { outline: 2px solid var(--kw-turquoise); outline-offset: 2px; }
 .kw-arme-actif, .kw-arme-actif:hover { background: rgba(53, 214, 200, 0.16); box-shadow: inset 0 0 0 2px var(--kw-turquoise); }
-.kw-arme-detail { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 24px 28px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); overflow-y: auto; }
+.kw-arme-detail { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 20px 28px; border-radius: 18px; background: var(--kw-verre); box-shadow: var(--kw-ombre); overflow-y: auto; }
 .kw-arme-grand { margin: 0; font-family: var(--kw-police-titre); font-weight: 800; font-size: clamp(30px, 3.4vw, 52px); letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.05; }
 .kw-arme-nom { font-family: var(--kw-police-titre); font-weight: 800; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; }
 .kw-arme-etiquette { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; color: var(--kw-discret); }
@@ -123,8 +123,12 @@ export const CSS = `
 .kw-stat-rempli { display: block; height: 100%; border-radius: 4px; background: var(--kw-turquoise); transition: width 0.3s ease; }
 .kw-stat-valeur { text-align: right; font-weight: 700; }
 .kw-arme-pied { font-size: 15px; color: var(--kw-discret); }
+.kw-arme-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: auto; padding-top: 6px; }
+.kw-arme-actions .kw-bouton { width: auto; min-width: 0; margin: 0; padding: 12px 26px; font-size: 17px; }
+.kw-arme-accueil-actif, .kw-arme-accueil-actif:hover { color: var(--kw-charbon); background: linear-gradient(100deg, #8DF1E8 0%, var(--kw-turquoise) 100%); cursor: default; }
+.kw-arme-accueil-note { margin: 0; }
 /* L'arme en 3D (on la fait tourner) et les vignettes de la liste */
-.kw-arme-scene { position: relative; flex: none; height: clamp(190px, 38vh, 460px); border-radius: 14px; background: radial-gradient(ellipse at 50% 60%, rgba(120, 90, 200, 0.28), rgba(10, 14, 18, 0.5) 70%); outline: none; overflow: hidden; }
+.kw-arme-scene { position: relative; flex: none; height: clamp(170px, calc(100vh - 500px), 460px); border-radius: 14px; background: radial-gradient(ellipse at 50% 60%, rgba(120, 90, 200, 0.28), rgba(10, 14, 18, 0.5) 70%); outline: none; overflow: hidden; }
 .kw-arme-scene:focus-visible { box-shadow: 0 0 0 2px var(--kw-turquoise); }
 .kw-arme-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .kw-arme-canvas:active { cursor: grabbing; }
