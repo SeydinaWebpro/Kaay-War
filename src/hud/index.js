@@ -1,5 +1,6 @@
 // Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
+import { createEliminations } from './eliminations.js';
 import { createCarte } from './carte.js';
 import { createBarreArmes } from './barre-armes.js';
 import { createProgression } from './progression.js';
@@ -157,6 +158,7 @@ export function createHud(game) {
   const progression = createProgression();
   racine.append(progression.element);
   const degats = createDegats(game, racine);
+  const eliminations = createEliminations(racine); // « Bot éliminé · arme » en haut à gauche
   const direction = createDirection(); // traces de pas : d'où vient un ennemi proche
   racine.append(direction.element);
 
@@ -258,6 +260,9 @@ export function createHud(game) {
     flashMunitions, // petit flash jaune quand on prend des munitions
     ecranMort, // ecranMort(true, 'consigne') montre l'écran de mort, ecranMort(false) le cache
     chiffreDegats: (point, valeur, zone) => degats.afficher(point, valeur, zone), // chiffre qui sort de l'ennemi touché
+    elimination: (cause, zone) => eliminations.ajouter(cause, zone), // une ligne « Bot éliminé · cause » + le compteur
+    eliminationsTotal: () => eliminations.total(),
+    remettreEliminations: () => eliminations.remettre(), // nouvelle partie : compteur à zéro
     marqueurTouche, // marqueurTouche(true) = l'ennemi est mort (croix rouge)
     // etat = { vie, noms, index, nom, chargeur, reserve, rechargement }
     update(etat) {
@@ -304,6 +309,7 @@ export function createHud(game) {
         remplissageVie.style.background = etat.vie <= 30 ? '#d93a3a' : '#3ecf4a';
       }
       degats.maj();
+      eliminations.maj();
       const arm = Math.round(etat.armure ?? 0);
       if (arm !== derniereArmure) {
         derniereArmure = arm;

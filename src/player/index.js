@@ -32,7 +32,7 @@ export function createPlayer(game) {
     mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding(), grimpe: movement.isClimbing(), progresGrimpe: movement.climbProgress() }),
     // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
     clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.(weapons.getState().nom, coup?.zone); },
   });
 
   let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
@@ -40,14 +40,14 @@ export function createPlayer(game) {
   // Grenades (touche F) : parties du sac, elles rebondissent puis explosent (dégâts aux ennemis et à toi)
   const grenades = createGrenades(game, {
     son,
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.('Grenade'); },
     degatsJoueur: (n) => player.takeDamage(n),
   });
   let delaiGrenade = 0;
   // Mêlée (touche V) : coup de couteau, ou de poing si les mains sont vides
   const melee = createMelee(game, {
     son,
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.('Mêlée'); },
     estRange: () => !!weapons.getState().rangee,
   });
   const dirMelee = new game.THREE.Vector3();
@@ -329,6 +329,7 @@ export function createPlayer(game) {
     rejouer() {
       this.respawn();
       game.events.emit('game:reset', {});
+      hud.remettreEliminations?.();
       if (modeCourant === 'battle-royale') monterDansLAvion();   // Bataille Royale : on repart dans l'avion (début de partie ou après une mort)
     },
 
