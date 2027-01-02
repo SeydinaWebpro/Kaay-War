@@ -420,6 +420,7 @@ export function createWeapons(game, options = {}) {
       noms: armes.map((a) => a.def.nom), // noms des 2 armes portées (pour la barre d'armes)
       index: courante, // numéro de l'arme en main (0 = première)
       nom: arme().def.nom,
+      visee: niveauVisee, // 0 = normal, 1 = visée complète
       chargeur: arme().chargeur,
       reserve: arme().reserve,
       rechargement: recharge > 0,

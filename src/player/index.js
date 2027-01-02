@@ -1,5 +1,6 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
 import { createCoeur } from './coeur.js';
+import { createCameraFx } from './camera-fx.js';
 import { createArmure } from './armure.js';
 import { createGrenades } from '../weapons/grenades.js';
 import { createMelee } from '../weapons/melee.js';
@@ -37,6 +38,7 @@ export function createPlayer(game) {
   });
 
   let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
+  const cameraFx = createCameraFx(); // balancement de la tête en marchant, plongeon à l'atterrissage
   const coeur = createCoeur(); // battements de coeur quand la vie est basse
   const armure = createArmure(); // gilet pare-balles
   // Grenades (touche F) : parties du sac, elles rebondissent puis explosent (dégâts aux ennemis et à toi)
@@ -364,6 +366,7 @@ export function createPlayer(game) {
           enLair = false;
           const chute = yMaxLair - c.y;
           if (chute > 0.3) son.jouer('atterrissage', { force: Math.min(1, chute / 3) });
+          cameraFx.atterrir(chute);
           yMaxLair = -Infinity; yDepartLair = Infinity;
         }
         dernierPas.x = c.x; dernierPas.y = c.y; dernierPas.z = c.z;
@@ -394,6 +397,7 @@ export function createPlayer(game) {
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
       if (coeur.maj(dt, this.health, !this.dead)) son.jouer('coeur');
+      cameraFx.appliquer(game.camera, dt, { vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), accroupi: movement.isCrouching(), visee: weapons.getState().visee ?? 0, actif: !this.dead && !vol.actif() && !movement.isClimbing() && !movement.isSliding() });
       hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: sac.etat().grenades, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };
