@@ -143,6 +143,11 @@ export function createSon() {
       note(t, 0.08 + pr.duree, pr.boom * 1.6 * v, pr.boom * 0.4, { type: 'sine', niveau: 0.9 * pr.niveau });
       souffle(t + 0.02, pr.queue, { filtre: 'lowpass', freq: 1400, freq2: 150, niveau: 0.28 * pr.niveau });
     },
+    // Battement de coeur (vie basse) : deux coups sourds rapprochés
+    coeur(t) {
+      note(t, 0.14, 70, 38, { type: 'sine', niveau: 0.7 });
+      note(t + 0.17, 0.12, 62, 36, { type: 'sine', niveau: 0.5 });
+    },
     atterrissage(t, { force = 0.5 } = {}) {
       souffle(t, 0.1 + 0.1 * force, { freq: 500, freq2: 90, niveau: 0.25 + 0.4 * force });
       note(t, 0.1, 110, 50, { type: 'triangle', niveau: 0.2 + 0.3 * force });

@@ -1,4 +1,5 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
+import { createCoeur } from './coeur.js';
 import { createArmure } from './armure.js';
 import { createGrenades } from '../weapons/grenades.js';
 import { createMelee } from '../weapons/melee.js';
@@ -36,6 +37,7 @@ export function createPlayer(game) {
   });
 
   let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
+  const coeur = createCoeur(); // battements de coeur quand la vie est basse
   const armure = createArmure(); // gilet pare-balles
   // Grenades (touche F) : parties du sac, elles rebondissent puis explosent (dégâts aux ennemis et à toi)
   const grenades = createGrenades(game, {
@@ -391,6 +393,7 @@ export function createPlayer(game) {
       butin.update(dt);
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
+      if (coeur.maj(dt, this.health, !this.dead)) son.jouer('coeur');
       hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: sac.etat().grenades, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };

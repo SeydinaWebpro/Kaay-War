@@ -1,5 +1,6 @@
 // Interface en jeu (Claude A) : viseur, barre de vie, munitions, barre d'armes, retours visuels.
 // Ce sont de simples éléments HTML posés par-dessus le jeu.
+import { createVieBasse } from './vie-basse.js';
 import { createEliminations } from './eliminations.js';
 import { createCarte } from './carte.js';
 import { createBarreArmes } from './barre-armes.js';
@@ -158,6 +159,7 @@ export function createHud(game) {
   const progression = createProgression();
   racine.append(progression.element);
   const degats = createDegats(game, racine);
+  const vieBasse = createVieBasse(racine); // bords rouges qui pulsent sous 30 points de vie
   const eliminations = createEliminations(racine); // « Bot éliminé · arme » en haut à gauche
   const direction = createDirection(); // traces de pas : d'où vient un ennemi proche
   racine.append(direction.element);
@@ -310,6 +312,7 @@ export function createHud(game) {
       }
       degats.maj();
       eliminations.maj();
+      vieBasse.maj(etat.vie, (globalThis.performance?.now?.() ?? Date.now()) / 1000);
       const arm = Math.round(etat.armure ?? 0);
       if (arm !== derniereArmure) {
         derniereArmure = arm;
