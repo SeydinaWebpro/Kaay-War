@@ -8,6 +8,7 @@ import { creerVisuel } from './visuel.js';
 import { createPickups } from './pickups.js';
 import { creerMains } from './mains.js';
 import { creerEffets } from './effets.js';
+import { creerBalancement } from './balancement.js';
 
 const PORTEE = 100;        // mètres
 const DELAI_CHANGEMENT = 0.25; // temps avant de pouvoir tirer après un changement d'arme
@@ -284,7 +285,9 @@ export function createWeapons(game, options = {}) {
 
   // --- Mouvement des mains : balancement en marchant, arme baissée en courant, glissade, rechargement ---
   let phase = 0;
+  const balancement = creerBalancement(); // retard de l'arme quand on tourne la caméra
   function animerMains(a, dt, v) {
+    const bal = balancement.maj(dt, game.camera.rotation?.y ?? 0, game.camera.rotation?.x ?? 0);
     const m = options.mouvement?.() ?? {};
     const vit = m.auSol ? Math.min(1, (m.vitesse ?? 0) / 8) : 0;
     const amp = vit * (1 - 0.85 * v); // en visée, presque plus de balancement
@@ -304,7 +307,9 @@ export function createWeapons(game, options = {}) {
       y -= 0.12 * plongee; rx += 0.5 * plongee; rz -= 0.25 * plongee;
       gaucheY = -0.2 * Math.sin(Math.min(1, p * 1.4) * Math.PI);
     }
-    a.modele.position.x += x;
+    a.modele.position.x += x + bal.px * (1 - 0.7 * v);
+    a.modele.rotation.y = bal.ry * (1 - 0.7 * v); // en visée, le retard est presque supprimé pour rester précis
+    rx += bal.rx * (1 - 0.7 * v);
     a.modele.position.y += y;
     a.modele.rotation.x += rx;
     a.modele.rotation.z += rz;
