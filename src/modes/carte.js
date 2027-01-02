@@ -7,7 +7,7 @@
 //
 // genre :
 //   'entrainement'   : les points d'apparition de la carte, sauf le premier (c'est celui du joueur)
-//   'classique'      : tous les points d'apparition de la carte, avec leur équipe (le mode choisit ceux de chaque équipe)
+//   'classique'      : tous les points d'apparition de la carte, avec leur équipe (repartirEquipes() les sépare en deux camps)
 //   'battle-royale'  : des points de butin répartis sur toute la carte (au plus "nombre" points, les plus éloignés les uns des autres)
 
 import { limitesDuSecteur, dansLesLimites } from './secteur.js';
@@ -90,6 +90,21 @@ export function pointsApparition(world, genre = 'entrainement', nombre = Infinit
   if (limites && genre !== 'battle-royale') points = points.filter((p) => dansLesLimites(p, limites));
   // La hauteur : toujours celle du sol de la carte (terrain + planchers), pas celle écrite dans la liste.
   return points.map((p) => ({ ...p, y: hauteurDuSol(world, p) }));
+}
+
+// Sépare les points d'apparition du mode Classique en deux camps : { equipe0, equipe1 } (mode Classique, étape M4b).
+// B donne l'équipe de chaque point (0 ou 1) : on s'en sert. Si elle manque (ancienne carte), on coupe en deux : les points les plus proches
+// du premier d'un côté, les autres de l'autre. Pas de hasard : même carte, mêmes camps.
+export function repartirEquipes(points) {
+  const liste = Array.isArray(points) ? points : [];
+  const a = liste.filter((p) => p.equipe === 0);
+  const b = liste.filter((p) => p.equipe === 1);
+  if (a.length > 0 && b.length > 0) return { equipe0: a, equipe1: b };
+  if (liste.length < 2) return { equipe0: liste.slice(), equipe1: liste.slice() };
+  const ancre = liste[0];
+  const tries = liste.slice().sort((p, q) => Math.hypot(p.x - ancre.x, p.z - ancre.z) - Math.hypot(q.x - ancre.x, q.z - ancre.z));
+  const moitie = Math.ceil(tries.length / 2);
+  return { equipe0: tries.slice(0, moitie), equipe1: tries.slice(moitie) };
 }
 
 function hauteurDuSol(world, p) {

@@ -10,14 +10,22 @@ import { chargerHeros } from './heros.js'; // (étape 69, Claude A) le personnag
 let dejaSignale = false; // on le dit une seule fois dans la console, pas une fois par bot
 
 // Renvoie une promesse du personnage (ou une promesse qui échoue si les fichiers manquent).
+// Ordre : le personnage principal (étape 69), sinon celui de Miora, sinon la capsule.
+// Un seul message dans la console, quel que soit le nombre de bots (sinon 1 message par bot).
 export async function chargerPersonnage() {
+  let erreurHeros = null;
   try {
-    try {
-      return await chargerHeros(); // le personnage principal avec son animation de mort ; s'il manque, on prend celui de Miora
-    } catch (erreurHeros) {
-      if (!dejaSignale) console.info('Personnage principal indisponible pour les bots, repli sur celui de Miora.', erreurHeros?.message ?? erreurHeros);
+    return await chargerHeros(); // le personnage principal avec son animation de mort
+  } catch (erreur) {
+    erreurHeros = erreur; // on essaie celui de Miora avant de dire quoi que ce soit
+  }
+  try {
+    const miora = await loadMioraCharacter();
+    if (!dejaSignale) {
+      dejaSignale = true;
+      console.info('Personnage principal indisponible pour les bots, repli sur celui de Miora.', erreurHeros?.message ?? erreurHeros);
     }
-    return await loadMioraCharacter();
+    return miora;
   } catch (erreur) {
     if (!dejaSignale) {
       dejaSignale = true;

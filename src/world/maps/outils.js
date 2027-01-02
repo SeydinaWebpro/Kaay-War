@@ -98,59 +98,6 @@ export function solide(ctx, x0, z0, x1, z1, yMin, yMax) {
 export function plancher(ctx, x0, z0, x1, z1, y) {
   ctx.collision.addFloor(x0, z0, x1, z0, x1, z1, y); ctx.collision.addFloor(x0, z0, x1, z1, x0, z1, y);
 }
-// ---------- fenêtres traversables (étape 66, Claude A ; fichier de B, à relire quand il reviendra) ----------
-// Une fenêtre est une vraie ouverture dans le mur : un appui (boîte basse, 0,9 m) et un linteau, rien entre les deux.
-// - Le joueur l'enjambe avec Espace (src/player/enjambee.js) : il lit world.fenetres.
-// - Les bots la traversent en marchant : l'appui est marqué « appui » (boîte ignorée par les bots) et son dessus est un plancher.
-export const FENETRE = { l: 1.4, appui: 0.9, haut: 2.1 };
-// Découpe un mur (de a à b, le long de son axe) autour d'ouvertures de largeur l centrées en "centres".
-// Renvoie { pleins: [[a, b], ...], trous: [[a, b], ...] }.
-export function decouperMur(a, b, centres, l = FENETRE.l) {
-  const trous = [...centres].sort((u, v) => u - v).map((c) => [c - l / 2, c + l / 2]);
-  const pleins = [];
-  let debut = a;
-  for (const [t0, t1] of trous) { if (t0 > debut + 1e-6) pleins.push([debut, t0]); debut = t1; }
-  if (b > debut + 1e-6) pleins.push([debut, b]);
-  return { pleins, trous };
-}
-// Marque la dernière boîte ajoutée comme appui de fenêtre et pose un plancher dessus (x0..x1, z0..z1 : son emprise, y : son dessus).
-export function marquerAppui(ctx, x0, z0, x1, z1, y) {
-  const b = ctx.colliders[ctx.colliders.length - 1];
-  if (b) b.appui = true;
-  plancher(ctx, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y);
-}
-// Linteau de fenêtre : une boîte pour les balles et la vue seulement (pas dans la grille de collision de B : un bot debout sur l'appui
-// aurait la tête dans le linteau et serait repoussé hors de la fenêtre). Marquée « appui » : les bots l'ignorent.
-export function solideLinteau(ctx, x0, z0, x1, z1, yMin, yMax) {
-  const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1);
-  const boite = new THREE.Box3(new THREE.Vector3(a, yMin, c), new THREE.Vector3(b, yMax, d));
-  boite.appui = true;
-  ctx.colliders.push(boite);
-}
-// Inscrit la fenêtre dans le registre du monde : (x, z) = milieu du mur, (nx, nz) = normale (unitaire, d'un côté ou de l'autre), e = épaisseur du mur.
-export function enregistrerFenetre(ctx, x, z, nx, nz, e, yBase = 0) {
-  if (!ctx.fenetres) return;
-  ctx.fenetres.push({ x, z, nx, nz, e, l: FENETRE.l, appui: yBase + FENETRE.appui, haut: yBase + FENETRE.haut });
-}
-// Inscrit une porte dans le registre (les bots l'empruntent, voir enemies/navigation.js) : (x, z) = milieu de la porte, (nx, nz) = normale unitaire.
-export function enregistrerPorte(ctx, x, z, nx, nz) {
-  ctx.portes?.push({ x, z, nx, nz });
-}
-// Cadre clair autour d'une ouverture, du côté extérieur : parent (groupe local), centre (cx, cz) sur la face extérieure, axe 'x' si le mur est
-// perpendiculaire à x (fenêtre dans un mur latéral), 'z' sinon ; sens = +1 / -1 (côté extérieur).
-const matCadre = matCouleur(0xe6e0d2);
-export function cadreFenetre(parent, cx, cz, axe, sens, yBase = 0) {
-  const { l, appui, haut } = FENETRE, ep = 0.08, pr = 0.12, hc = haut - appui;
-  const barre = (w, h, dy, dl) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(axe === 'x' ? pr : w, h, axe === 'x' ? w : pr), matCadre);
-    m.position.set(axe === 'x' ? cx + sens * pr / 2 : cx + dl, yBase + dy, axe === 'x' ? cz + dl : cz + sens * pr / 2);
-    parent.add(m);
-  };
-  barre(l + 2 * ep, ep, appui - ep / 2, 0);          // en bas
-  barre(l + 2 * ep, ep, haut + ep / 2, 0);           // en haut
-  barre(ep, hc, appui + hc / 2, -l / 2 - ep / 2);    // côté
-  barre(ep, hc, appui + hc / 2, l / 2 + ep / 2);     // côté
-}
 // Escalier droit : n marches de profondeur p, hauteur h, largeur l ; part de (x, z) vers (dx, dz) ; y0 = hauteur du bas.
 export function escalier(ctx, x, z, dx, dz, n, h, p, l, y0 = 0, couleur = 0x8a7f70) {
   const mat = matCouleur(couleur);
@@ -189,43 +136,25 @@ export function batiment(ctx, o) {
     return { groupe: g, interieur: monde(0, 0), porteMonde: null };
   }
   const matMur = (w, h) => (mur.texture ? materiauTexture(mur.texture, mur.couleur ?? 0xffffff, w, h, mur.metres ?? 3, { side: THREE.DoubleSide }) : matCouleur(mur.couleur ?? 0xb9ad98, { side: THREE.DoubleSide }));
-  const pan = (lx0, lz0, lx1, lz1, yMin, yMax, appui = false) => {
+  const pan = (lx0, lz0, lx1, lz1, yMin, yMax, plein = true) => {
     const w = Math.abs(lx1 - lx0), d = Math.abs(lz1 - lz0), h = yMax - yMin;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matMur(Math.max(w, d), h));
     m.position.set((lx0 + lx1) / 2, yMin + h / 2, (lz0 + lz1) / 2); g.add(m);
     const [wx0, wz0] = monde(lx0, lz0), [wx1, wz1] = monde(lx1, lz1);
-    if (appui === 'linteau') solideLinteau(ctx, wx0, wz0, wx1, wz1, y + yMin, y + yMax);
-    else {
-      solide(ctx, wx0, wz0, wx1, wz1, y + yMin, y + yMax);
-      if (appui) marquerAppui(ctx, wx0, wz0, wx1, wz1, y + yMax); // appui de fenêtre : les bots le franchissent
-    }
+    solide(ctx, wx0, wz0, wx1, wz1, y + yMin, y + yMax);
   };
   pan(-W / 2, -D / 2, W / 2, -D / 2 + E, 0, H);                  // fond
-  // Côtés : avec de vraies fenêtres (étape 66) quand le bâtiment en a (voir plus bas), sinon pleins.
-  const avecFen = o.fenetres !== false && H >= 2.6 && D >= 4.5;
-  const centresFen = avecFen ? [-D / 4, D / 4].filter((c) => Math.abs(c) >= 1) : [];
-  for (const sg of [-1, 1]) {
-    const x0 = sg < 0 ? -W / 2 : W / 2 - E, x1 = sg < 0 ? -W / 2 + E : W / 2;
-    const { pleins, trous } = decouperMur(-D / 2, D / 2, centresFen);
-    for (const [a0, a1] of pleins) pan(x0, a0, x1, a1, 0, H);
-    for (const [a0, a1] of trous) {
-      pan(x0, a0, x1, a1, 0, FENETRE.appui, true);                // appui
-      pan(x0, a0, x1, a1, FENETRE.haut, H, 'linteau');             // linteau
-      const [mx, mz] = monde(sg * (W / 2 - E / 2), (a0 + a1) / 2);
-      enregistrerFenetre(ctx, mx, mz, sg * ca, -sg * sa, E, y);
-      cadreFenetre(g, sg * (W / 2), (a0 + a1) / 2, 'x', sg);
-    }
-  }
+  pan(-W / 2, -D / 2, -W / 2 + E, D / 2, 0, H);                  // côté gauche
+  pan(W / 2 - E, -D / 2, W / 2, D / 2, 0, H);                    // côté droit
   if (porte) {
     const dec = porte.dec ?? 0, a0 = dec - porte.l / 2, a1 = dec + porte.l / 2;
-    { const [px, pz] = monde(dec, D / 2 - E / 2); enregistrerPorte(ctx, px, pz, sa, ca); }   // (étape 66) pour les chemins des bots
     pan(-W / 2, D / 2 - E, a0, D / 2, 0, H);                      // façade, à gauche de la porte
     pan(a1, D / 2 - E, W / 2, D / 2, 0, H);                       // façade, à droite
     if (porte.h < H) pan(a0, D / 2 - E, a1, D / 2, porte.h, H);   // linteau
   } else pan(-W / 2, D / 2 - E, W / 2, D / 2, 0, H);
   const sol = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * E, D - 2 * E), matCouleur(o.sol ?? 0x7a6a55));
   sol.rotation.x = -Math.PI / 2; sol.position.y = 0.03; g.add(sol);
-  if (o.fenetres !== false && !avecFen) { // petit bâtiment : fenêtres dessinées seulement (rectangles sombres collés sur les murs)
+  if (o.fenetres !== false) { // fenêtres : rectangles sombres collés sur les murs (décor)
     const vitre = matCouleur(0x2c3a46);
     for (const sg of [-1, 1]) for (const lz of [-D / 4, D / 4]) {
       if (Math.abs(lz) < 1) continue;
@@ -237,6 +166,12 @@ export function batiment(ctx, o) {
     const p = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.3, D + 0.6), matCouleur(t.couleur ?? 0x6a6a66)); p.position.set(0, H + 0.15, 0); g.add(p);
     const [x0, z0] = monde(-W / 2, -D / 2), [x1, z1] = monde(W / 2, D / 2);
     plancher(ctx, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y + H + 0.3);
+  } else if (t.type === 'voute') { // toit en arc (hangars) : demi-cylindre couché dans le sens de la profondeur, pignons en demi-disque
+    const th = t.h ?? 4;
+    const toitMat = t.texture ? materiauTexture(t.texture, t.couleur ?? 0xffffff, 10, 10, 5, { side: THREE.DoubleSide }) : matCouleur(t.couleur ?? 0x8a8a8a, { side: THREE.DoubleSide });
+    const pignon = matMur(W, th);
+    const toit = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, false, -Math.PI / 2, Math.PI), [toitMat, pignon, pignon]);
+    toit.rotation.x = -Math.PI / 2; toit.scale.set((W + 0.6) / 2, D + 0.6, th); toit.position.y = H; g.add(toit);
   } else if (t.type === 'pignon') {
     const th = t.h ?? 2;
     const toitMat = t.texture ? materiauTexture(t.texture, t.couleur ?? 0xffffff, 6, 6, 4, { side: THREE.DoubleSide }) : matCouleur(t.couleur ?? 0x8a4a3a, { side: THREE.DoubleSide });

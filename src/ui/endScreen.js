@@ -10,6 +10,14 @@
 
 import { injecterStyles } from './style.js';
 
+// Le texte de l'écran de fin. Le mode Classique le donne lui-même (etat.ecranFin : victoire ET défaite, car là, perdre n'est pas mourir) ;
+// le mode vagues : seulement la victoire (la défaite, c'est l'écran « Tu es mort » de A).
+function finDe(etat) {
+  if (etat.ecranFin) return etat.ecranFin;
+  if (etat.resultat === 'victoire') return { titre: 'Victoire !', details: `Tu as terminé les ${etat.totalVagues} vagues`, score: `Score : ${etat.score}` };
+  return null;
+}
+
 const DELAI_AVANT_REJOUER = 1.5; // secondes : évite de rejouer par accident (le joueur tirait encore au moment de la victoire)
 
 // onReplay      : appelée quand le joueur choisit de rejouer
@@ -55,12 +63,13 @@ export function createEndScreen({ onReplay, relacherSouris = () => document.exit
     rejouer();
   });
 
-  function montrer(etat) {
+  function montrer(fin) {
     affiche = true;
     depuis = 0;
     pret = false;
-    details.textContent = `Tu as terminé les ${etat.totalVagues} vagues`;
-    score.textContent = `Score : ${etat.score}`;
+    titre.textContent = fin.titre;
+    details.textContent = fin.details;
+    score.textContent = fin.score;
     voile.style.display = 'flex';
   }
 
@@ -72,14 +81,16 @@ export function createEndScreen({ onReplay, relacherSouris = () => document.exit
   }
 
   return {
-    // etat = { vague, totalVagues, phase, resultat, restants, score, secondes }  (voir getState() dans modes/waves.js)
+    // etat = { vague, totalVagues, phase, resultat, restants, score, secondes }  (voir getState() dans modes/waves.js),
+    // ou celui du Classique (avec ecranFin : voir modes/classique.js)
     update(etat, dt) {
       demande = false;
-      if (etat.resultat !== 'victoire') {
+      const fin = finDe(etat);
+      if (!fin) {
         if (affiche) cacher();
         return;
       }
-      if (!affiche) montrer(etat);
+      if (!affiche) montrer(fin);
       depuis += dt;
       if (!pret && depuis >= DELAI_AVANT_REJOUER) {
         pret = true;

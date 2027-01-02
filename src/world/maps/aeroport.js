@@ -87,7 +87,7 @@ export function construireAeroport(ctx, rand) {
     const posHangar = [];
     for (const [lx, w, d] of hangars.slice(0, 3)) {
       const lz = 52 + d / 2;
-      batiment(ctx, { x: W(lx), y: N, z: Z(lz), W: w, D: d, H: 12, rot: 180, porte: { l: 24, h: 9 }, mur: { texture: 'hangar_mur.jpg', metres: 6 }, toit: { type: 'pignon', h: 4, texture: 'hangar_toit.jpg', couleur: 0xffffff }, sol: 0x6a6a66, fenetres: false });
+      batiment(ctx, { x: W(lx), y: N, z: Z(lz), W: w, D: d, H: 12, rot: 180, porte: { l: 24, h: 9 }, mur: { texture: 'hangar_mur.jpg', metres: 6 }, toit: { type: 'voute', h: 4.5, texture: 'hangar_toit.jpg', couleur: 0xffffff }, sol: 0x6a6a66, fenetres: false });
       occ.push([W(lx - w / 2 - 1), Z(lz - d / 2 - 1), W(lx + w / 2 + 1), Z(lz + d / 2 + 1)]);
       posHangar.push({ lx, lz, w, d });
       loot.push({ x: W(lx - w / 4), y: N + 0.05, z: Z(lz) + (rand() - 0.5) * (d - 12) }, { x: W(lx + w / 4), y: N + 0.05, z: Z(lz) + (rand() - 0.5) * (d - 12) }, { x: W(lx + w / 6), y: N + 0.05, z: Z(lz - d / 2 + 5) });

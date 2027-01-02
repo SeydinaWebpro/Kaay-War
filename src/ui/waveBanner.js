@@ -32,7 +32,15 @@ export function createWaveBanner() {
   let dernierTexte = null;
   let derniereClasse = 'kw-bandeau';
 
+  let visible = true;
+
   return {
+    // Montre ou cache le bandeau (le mode Classique a sa propre barre : ui/scoreHud.js).
+    visible(v) {
+      if (v === visible) return;
+      visible = v;
+      element.style.display = v ? '' : 'none';
+    },
     update(etat) {
       const c = classe(etat);
       if (c !== derniereClasse) {

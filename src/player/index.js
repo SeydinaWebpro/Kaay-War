@@ -1,4 +1,6 @@
 // Joueur (Claude A). Étape 20 : caisses de munitions (en plus des trousses de soins, de l'écran de mort et de « Entrée pour rejouer »).
+import { createCoeur } from './coeur.js';
+import { createCameraFx } from './camera-fx.js';
 import { createArmure } from './armure.js';
 import { createGrenades } from '../weapons/grenades.js';
 import { createMelee } from '../weapons/melee.js';
@@ -32,22 +34,24 @@ export function createPlayer(game) {
     mouvement: () => ({ vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), court: vitesseJoueur > 6.5 && !movement.isCrouching(), glisse: movement.isSliding(), grimpe: movement.isClimbing(), progresGrimpe: movement.climbProgress() }),
     // Menu d'objets ouvert : E et les chiffres lui appartiennent ; boîte ou caisse à portée : E l'ouvre (au lieu de ramasser par terre)
     clavierPris: (code) => (menu.estOuvert() ? code === 'KeyE' || /^Digit\d$/.test(code) : code === 'KeyE' && butin.clavierPris(game.camera.position.x, game.camera.position.z)),
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); if (coup) hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.(weapons.getState().nom, coup?.zone); },
   });
 
   let vitesseJoueur = 0, dernierX = null, dernierZ = null; // vitesse à plat (m/s), mesurée à chaque image
+  const cameraFx = createCameraFx(); // balancement de la tête en marchant, plongeon à l'atterrissage
+  const coeur = createCoeur(); // battements de coeur quand la vie est basse
   const armure = createArmure(); // gilet pare-balles
   // Grenades (touche F) : parties du sac, elles rebondissent puis explosent (dégâts aux ennemis et à toi)
   const grenades = createGrenades(game, {
     son,
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.('Grenade'); },
     degatsJoueur: (n) => player.takeDamage(n),
   });
   let delaiGrenade = 0;
   // Mêlée (touche V) : coup de couteau, ou de poing si les mains sont vides
   const melee = createMelee(game, {
     son,
-    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); },
+    onHit: (ennemi, estMort, coup) => { hud.marqueurTouche(estMort); hud.chiffreDegats?.(coup.point, coup.degats, coup.zone); son.jouer(estMort ? 'mort_ennemi' : 'touche'); if (estMort) hud.elimination?.('Mêlée'); },
     estRange: () => !!weapons.getState().rangee,
   });
   const dirMelee = new game.THREE.Vector3();
@@ -329,6 +333,7 @@ export function createPlayer(game) {
     rejouer() {
       this.respawn();
       game.events.emit('game:reset', {});
+      hud.remettreEliminations?.();
       if (modeCourant === 'battle-royale') monterDansLAvion();   // Bataille Royale : on repart dans l'avion (début de partie ou après une mort)
     },
 
@@ -361,6 +366,7 @@ export function createPlayer(game) {
           enLair = false;
           const chute = yMaxLair - c.y;
           if (chute > 0.3) son.jouer('atterrissage', { force: Math.min(1, chute / 3) });
+          cameraFx.atterrir(chute);
           yMaxLair = -Infinity; yDepartLair = Infinity;
         }
         dernierPas.x = c.x; dernierPas.y = c.y; dernierPas.z = c.z;
@@ -390,6 +396,8 @@ export function createPlayer(game) {
       butin.update(dt);
       if (this.dead) menu.fermer();
       const invite = this.dead ? '' : butin.invite(pos.x, pos.z);
+      if (coeur.maj(dt, this.health, !this.dead)) son.jouer('coeur');
+      cameraFx.appliquer(game.camera, dt, { vitesse: vitesseJoueur, auSol: movement.isOnGround() && !vol.actif(), accroupi: movement.isCrouching(), visee: weapons.getState().visee ?? 0, actif: !this.dead && !vol.actif() && !movement.isClimbing() && !movement.isSliding() });
       hud.update({ armure: armure.niveau(), ennemisProches: this.dead ? [] : directionsEnnemis(), porteeEnnemis: PORTEE_DIRECTION, kits: sac.etat().kits, grenades: sac.etat().grenades, progression: sac.enSoin() ? { type: 'soin', valeur: sac.progressionSoin() } : null, vie: this.health, radar: { x: game.camera.position.x, z: game.camera.position.z, yaw: look.getYaw() }, ...weapons.getState(), ...(invite ? { invite } : {}) });
     },
   };

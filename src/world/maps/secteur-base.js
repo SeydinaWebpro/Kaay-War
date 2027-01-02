@@ -33,7 +33,7 @@ export function construireBase(ctx, rand) {
   for (const [lx, lz] of [[-RX - 12, -14], [-RX - 12, 14], [RX + 12, -14], [RX + 12, 14]]) { sac.ajouter(lx - 1.5, N0, lz - 0.6, lx + 1.5, N0 + 1.0, lz + 0.6, 0x9a8b62); solide(ctx, W(lx - 1.5), Z(lz - 0.6), W(lx + 1.5), Z(lz + 0.6), N0, N0 + 1.0); occ.push([lx - 2, lz - 1, lx + 2, lz + 1]); }
 
   // --- 2 grands hangars entrables (long axe nord-sud, porte côté sud) ---
-  const MUR = { texture: 'hangar_mur.jpg', metres: 6 }, TOIT = { type: 'pignon', h: 4, texture: 'hangar_toit.jpg', couleur: 0xffffff };
+  const MUR = { texture: 'hangar_mur.jpg', metres: 6 }, TOIT = { type: 'voute', h: 4.5, texture: 'hangar_toit.jpg', couleur: 0xffffff };
   for (const [lx, lz, nom] of [[-98, -8, 'Hangar ouest'], [88, -8, 'Hangar est']]) {
     batiment(ctx, { x: W(lx), y: N0, z: Z(lz), W: 24, D: 66, H: 10, rot: 0, porte: { l: 16, h: 8 }, mur: MUR, toit: TOIT, sol: 0x6a6a66, fenetres: false });
     occ.push([lx - 14, lz - 35, lx + 14, lz + 37]);

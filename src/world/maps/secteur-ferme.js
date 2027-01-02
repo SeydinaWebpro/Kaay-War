@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { solide, batiment, MaillageBoites } from './outils.js';
 
-export const FERME = { id: 'ferme', nom: 'Ferme', cx: -271, cz: -200, demiX: 121, demiZ: 68, niveau: 0.5 };
+export const FERME = { id: 'ferme', nom: 'Ferme', cx: -276, cz: -200, demiX: 116, demiZ: 68, niveau: 0.5 };
 const N0 = FERME.niveau;
 const CW = 40, CD = 34, TRACK = 7;                                   // champs de 40 x 34 m, chemins de terre de 7 m
 

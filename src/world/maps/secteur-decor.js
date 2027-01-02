@@ -7,7 +7,7 @@ const mat = (o) => new THREE.MeshLambertMaterial(o);
 
 export function construireDecor(ctx, rand, { hauteur, camp }) {
   const { scene } = ctx;
-  const loot = [], zonesButin = [];
+  const loot = [], zonesButin = [], animations = [];
   const bois = new MaillageBoites(2), metal = new MaillageBoites(3), pierre = new MaillageBoites(4);
 
   // ---- pontons du lac : planches à 0,3 m (au-dessus de l'eau à -0,6) qui relient la rive aux îles ----
@@ -32,10 +32,27 @@ export function construireDecor(ctx, rand, { hauteur, camp }) {
     const x = -247, z = 30, h0 = hauteur(x, z);
     pierre.ajouter(x - 9, h0 - 1, z - 6, x + 9, h0 + 5, z + 1, 0x7b7f82); pierre.ajouter(x - 6, h0 + 5, z - 5, x + 6, h0 + 8, z, 0x8a8e90); pierre.ajouter(x - 13, h0 - 1, z - 4, x - 9, h0 + 3, z + 2, 0x6f7376); pierre.ajouter(x + 9, h0 - 1, z - 4, x + 13, h0 + 2.5, z + 2, 0x6f7376);
     solide(ctx, x - 13, z - 6, x + 13, z + 1, h0 - 1, h0 + 8);
-    const nappe = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 8.5), new THREE.MeshBasicMaterial({ color: 0xbfe6f5, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+    // nappe animée : texture de filets d'eau qui défile vers le bas (si le canvas n'existe pas : nappe simple)
+    let tex = null;
+    try {
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const g = cv.getContext('2d');
+      g.fillStyle = '#9fd3ea'; g.fillRect(0, 0, 64, 256);
+      for (let i = 0; i < 26; i++) { const px = rand() * 64, ln = 30 + rand() * 90, py = rand() * 256; g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.75)' : 'rgba(70,140,180,0.45)'; g.fillRect(px, py, 1 + rand() * 2.5, ln); g.fillRect(px, py - 256, 1 + rand() * 2.5, ln); }
+      tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
+    } catch (e) { tex = null; }
+    const nappe = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 8.5), new THREE.MeshBasicMaterial({ color: tex ? 0xffffff : 0xbfe6f5, map: tex || null, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
     nappe.position.set(x, h0 + 3.8, z + 1.08); scene.add(nappe);
     const ecume = new THREE.Mesh(new THREE.CircleGeometry(4, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
     ecume.rotation.x = -Math.PI / 2; ecume.position.set(x, -0.55, z + 3.5); scene.add(ecume);
+    const brume = new THREE.Mesh(new THREE.CircleGeometry(5.5, 20), new THREE.MeshBasicMaterial({ color: 0xeaf6fb, transparent: true, opacity: 0.22, depthWrite: false }));
+    brume.rotation.x = -Math.PI / 2; brume.position.set(x, -0.5, z + 3.5); scene.add(brume);
+    let t = 0;
+    animations.push((dt) => {
+      t += dt;
+      if (tex) tex.offset.y = (tex.offset.y + dt * 0.9) % 1;
+      const p = 1 + Math.sin(t * 3) * 0.06; ecume.scale.set(p, p, p); ecume.material.opacity = 0.5 + Math.sin(t * 4.3) * 0.1;
+      const q = 1 + Math.sin(t * 1.7) * 0.1; brume.scale.set(q, q, q);
+    });
   }
 
   // ---- tour radio (nord-ouest) : pylône de 42 m en treillis, socle plein + cabane ----
@@ -66,7 +83,7 @@ export function construireDecor(ctx, rand, { hauteur, camp }) {
   }
 
   for (const [m, c] of [[bois, { vertexColors: true }], [metal, { vertexColors: true }], [pierre, { vertexColors: true }]]) { const o = m.construire(mat(c)); if (o) scene.add(o); }
-  return { zonesButin, pointsButin: loot.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 100) / 100, z: Math.round(p.z * 10) / 10, zone: p.zone })) };
+  return { zonesButin, update: (dt) => { for (const f of animations) f(dt); }, pointsButin: loot.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 100) / 100, z: Math.round(p.z * 10) / 10, zone: p.zone })) };
 }
 
 // ---- port, côté mer (image : 3 jetées à conteneurs, grues jaunes, navires amarrés) ----
@@ -89,29 +106,81 @@ export function construirePortEst(ctx, rand, { hauteur }) {
   }
   cont.count = n; cont.castShadow = cont.receiveShadow = true; cont.frustumCulled = false; scene.add(cont);
 
-  // grues jaunes : au bout de chaque jetée (on cherche le dernier point de terre en partant de la mer)
+  // grues de quai (portiques) : 4 pieds entretoisés, poutre haute, cabine, flèche en treillis vers la mer (+x), contrepoids, chariot avec conteneur suspendu, bout rouge/blanc
   const jaune = new MaillageBoites(3), bit = new MaillageBoites(3);
   for (const zj of [-46, 2, 28]) {
     let xe = null; for (let x = 445; x > 340; x -= 1) if (hauteur(x, zj) > 0.5) { xe = x; break; }
     if (xe === null) continue;
-    const x = xe - 5;
-    for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) jaune.ajouter(x + dx - 0.25, N0, zj + dz - 0.25, x + dx + 0.25, N0 + 14, zj + dz + 0.25, 0xe3b72a);
-    jaune.ajouter(x - 2, N0 + 13.5, zj - 2, x + 2, N0 + 15, zj + 2, 0xe3b72a); jaune.ajouter(x - 0.6, N0 + 14.3, zj - 0.6, x + 22, N0 + 15.6, zj + 0.6, 0xe3b72a); jaune.ajouter(x - 9, N0 + 14.3, zj - 0.5, x, N0 + 15.2, zj + 0.5, 0x555555);
-    solide(ctx, x - 2, zj - 2, x + 2, zj + 2, N0, N0 + 15);
+    const x = xe - 5, J = 0xe3b72a, G = 0x5a5a5a, T = N0 + 15;
+    for (const [dx, dz] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) jaune.ajouter(x + dx - 0.3, N0, zj + dz - 0.3, x + dx + 0.3, T, zj + dz + 0.3, J);
+    for (const hy of [5, 10]) { // entretoises horizontales entre les pieds
+      jaune.ajouter(x - 1.7, N0 + hy, zj - 1.85, x + 1.7, N0 + hy + 0.25, zj - 1.55, J); jaune.ajouter(x - 1.7, N0 + hy, zj + 1.55, x + 1.7, N0 + hy + 0.25, zj + 1.85, J);
+      jaune.ajouter(x - 1.85, N0 + hy, zj - 1.7, x - 1.55, N0 + hy + 0.25, zj + 1.7, J); jaune.ajouter(x + 1.55, N0 + hy, zj - 1.7, x + 1.85, N0 + hy + 0.25, zj + 1.7, J);
+    }
+    jaune.ajouter(x - 2.4, T, zj - 2.4, x + 2.4, T + 1.3, zj + 2.4, J);                                   // tête de portique
+    jaune.ajouter(x - 0.3, T + 1.3, zj - 1.6, x + 1.7, T + 3.6, zj - 0.2, 0x2f3b44);                     // cabine (vitrée sombre)
+    jaune.ajouter(x - 0.4, T + 3.6, zj - 1.7, x + 1.8, T + 3.8, zj - 0.1, G);
+    const bx0 = x - 13, bx1 = x + 24, yb = T + 1.3;                                                        // flèche en treillis : 2 membrures + montants
+    for (const dz of [-0.9, 0.9]) { jaune.ajouter(bx0, yb + 1.9, zj + dz - 0.12, bx1, yb + 2.15, zj + dz + 0.12, J); jaune.ajouter(bx0, yb, zj + dz - 0.12, bx1, yb + 0.25, zj + dz + 0.12, J); }
+    for (let bx = bx0 + 1; bx < bx1; bx += 2.5) jaune.ajouter(bx - 0.1, yb, zj - 0.9, bx + 0.1, yb + 2.15, zj + 0.9, J);
+    jaune.ajouter(bx1 - 3.5, yb, zj - 1, bx1, yb + 2.15, zj + 1, 0xd8342a); jaune.ajouter(bx1 - 2.2, yb, zj - 1, bx1 - 1.5, yb + 2.15, zj + 1, 0xf2f2f2);   // bout signalé
+    jaune.ajouter(bx0, yb - 0.1, zj - 1.3, bx0 + 4, yb + 2.3, zj + 1.3, G);                                // contrepoids
+    const tx = x + 14;                                                                                      // chariot, câbles, conteneur suspendu
+    jaune.ajouter(tx - 1, yb - 0.6, zj - 0.8, tx + 1, yb, zj + 0.8, G);
+    for (const dz of [-0.5, 0.5]) jaune.ajouter(tx - 0.04, N0 + 7.2, zj + dz - 0.04, tx + 0.04, yb - 0.6, zj + dz + 0.04, 0x222222);
+    jaune.ajouter(tx - 3, N0 + 6.6, zj - 1.2, tx + 3, N0 + 7.2, zj + 1.2, G);                              // palonnier
+    jaune.ajouter(tx - 3, N0 + 4, zj - 1.2, tx + 3, N0 + 6.6, zj + 1.2, [0xb5412f, 0x2f5f8f, 0x3f7a4a][(Math.round(zj) + 99) % 3]);
+    solide(ctx, x - 2.2, zj - 2.2, x + 2.2, zj + 2.2, N0, N0 + 15);
     for (let k = 0; k < 3; k++) bit.ajouter(xe - 1 - 0.3, N0, zj - 6 + k * 6 - 0.3, xe - 1 + 0.3, N0 + 0.7, zj - 6 + k * 6 + 0.3, 0x2a2a2a);
   }
   for (const m of [jaune, bit]) { const mesh = m.construire(mat({ vertexColors: true })); if (mesh) scene.add(mesh); }
 
-  // navires amarrés dans l'eau (d'après les 3 navires de l'image) : coque sombre, pont, château blanc et conteneurs colorés ; à l'avant une proue en pointe
+  // navires amarrés dans l'eau (d'après les 3 navires de l'image) : coque effilée (bande rouge sous la ligne de flottaison), pont, gaillard avant, château à 3 étages avec cheminée et mât, piles de conteneurs, grues de bord
+  const navires = new MaillageBoites(4);
   const navire = (x, z, L, Lg, coul) => {
-    const g = new THREE.Group(), coque = mat({ color: 0x2b2b35 }), rouge = mat({ color: coul }), blanc = mat({ color: 0xe9e9e4 });
-    const b = (w, h, d, m, px, py, pz) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(px, py, pz); g.add(q); return q; };
-    b(Lg, 4.2, L * 0.82, coque, 0, 0.3, -L * 0.09); b(Lg, 0.4, L * 0.82, rouge, 0, 2.6, -L * 0.09);
-    const proue = new THREE.Mesh(new THREE.CylinderGeometry(Lg / 2 / Math.SQRT2, Lg / 2 / Math.SQRT2 * 0.05, L * 0.18, 4), coque); proue.rotation.set(Math.PI / 2, Math.PI / 4, 0); proue.scale.set(1, 1, 0.72); proue.position.set(0, 0.3, L * 0.41 - L * 0.09 + L * 0.09 + 0.0); proue.position.z = L * 0.32 + L * 0.09; g.add(proue);
-    b(Lg * 0.8, 9, L * 0.14, blanc, 0, 7, -L * 0.42); b(Lg * 0.3, 3, Lg * 0.3, rouge, 0, 13, -L * 0.42);
-    for (let a = 0; a < 3; a++) for (let c = -1; c <= 1; c += 2) b(Lg * 0.36, 2.6, L * 0.17, mat({ color: PAL[(a * 2 + (c > 0 ? 1 : 0)) % PAL.length] }), c * Lg * 0.2, 4.1, -L * 0.22 + a * L * 0.2);
-    g.position.set(x, -0.6, z); scene.add(g);
+    const W0 = -0.6, z0 = z - L / 2, nb = 10, sz = L / nb;
+    for (let i = 0; i < nb; i++) {                                                                        // coque par tranches : pleine jusqu'à 65 %, puis s'effile vers la proue (+z)
+      const t = (i + 0.5) / nb, f = t < 0.65 ? 1 : Math.max(0.18, 1 - (t - 0.65) / 0.35 * 0.82), w = Lg / 2 * f, za = z0 + i * sz, zb = za + sz + 0.02;
+      navires.ajouter(x - w * 0.85, W0 - 2.2, za, x + w * 0.85, W0 + 0.4, zb, 0x8a2a22);              // carène rouge
+      navires.ajouter(x - w, W0 + 0.4, za, x + w, W0 + 3.3, zb, 0x2b2b35);                              // flanc sombre
+      navires.ajouter(x - w, W0 + 3.3, za, x + w, W0 + 3.55, zb, 0xc9c5b8);                             // plat-bord clair
+    }
+    const yp = W0 + 3.55, zs = z0 + L * 0.02;
+    navires.ajouter(x - Lg / 2 * 0.2, yp, z0 + L * 0.9, x + Lg / 2 * 0.2, yp + 1.4, z0 + L - 0.5, 0x2b2b35);  // gaillard avant
+    const zc = z0 + L * 0.13;                                                                              // château à l'arrière
+    navires.ajouter(x - Lg * 0.4, yp, zc - L * 0.09, x + Lg * 0.4, yp + 3.2, zc + L * 0.09, 0xe9e9e4);
+    navires.ajouter(x - Lg * 0.37, yp + 3.2, zc - L * 0.08, x + Lg * 0.37, yp + 6.2, zc + L * 0.08, 0xeeeeea);
+    navires.ajouter(x - Lg * 0.34, yp + 6.2, zc - L * 0.07, x + Lg * 0.34, yp + 8.6, zc + L * 0.07, 0xe9e9e4);
+    for (const lv of [1.4, 4.4, 7.4]) navires.ajouter(x - Lg * 0.4 - 0.02, yp + lv, zc + L * 0.09 - 0.02, x + Lg * 0.4 + 0.02, yp + lv + 0.7, zc + L * 0.09 + 0.05, 0x22303a);   // bandes de vitres vers l'avant
+    navires.ajouter(x - Lg * 0.36, yp + 8.6, zc - L * 0.075, x + Lg * 0.36, yp + 9.4, zc + L * 0.075, 0x22303a); // passerelle vitrée
+    navires.ajouter(x - Lg * 0.38, yp + 9.4, zc - L * 0.08, x + Lg * 0.38, yp + 9.6, zc + L * 0.08, 0xd9d9d4);
+    navires.ajouter(x - 1.1, yp + 6.2, zc - L * 0.06 - 3, x + 1.1, yp + 10.5, zc - L * 0.06 - 0.5, coul);  // cheminée
+    navires.ajouter(x - 1.1, yp + 10.5, zc - L * 0.06 - 3, x + 1.1, yp + 11, zc - L * 0.06 - 0.5, 0x222222);
+    navires.ajouter(x - 0.08, yp + 9.6, zc, x + 0.08, yp + 14, zc + 0.16, 0xcfcfcf); navires.ajouter(x - 1.2, yp + 12, zc - 0.05, x + 1.2, yp + 12.15, zc + 0.1, 0xcfcfcf);   // mât + vergue
+    const nC = Math.max(2, Math.floor(L / 9));                                                              // conteneurs : rangées de 3 piles, 1 à 3 hauts
+    for (let a = 0; a < nC; a++) { const cz = zc + L * 0.13 + 4 + a * 7; if (cz + 3.2 > z0 + L * 0.86) break;
+      for (let c = -1; c <= 1; c++) { const hh = 1 + (a * 3 + c + 5) % 3, cc = PAL[(a * 2 + c + 3) % PAL.length];
+        for (let k = 0; k < hh; k++) navires.ajouter(x + c * Lg * 0.27 - Lg * 0.12, yp + k * 2.62, cz - 3, x + c * Lg * 0.27 + Lg * 0.12, yp + k * 2.62 + 2.55, cz + 3, PAL[(PAL.indexOf(cc) + k) % PAL.length]); } }
+    navires.ajouter(x - Lg * 0.46, yp, z0 + L * 0.5, x - Lg * 0.42, yp + 0.9, z0 + L * 0.5 + 0.2, 0xcfcfcf);
+    for (const sg of [-1, 1]) navires.ajouter(x + sg * Lg * 0.47 - 0.05, yp, z0 + L * 0.2, x + sg * Lg * 0.47 + 0.05, yp + 0.9, z0 + L * 0.85, 0xcfcfcf);   // garde-corps
   };
   navire(470, 8, 64, 15, 0xb5412f); navire(432, 27, 44, 11, 0xc9a03a); navire(447, 90, 34, 9, 0xc9a03a);
+  { const nm = navires.construire(mat({ vertexColors: true })); if (nm) { nm.castShadow = nm.receiveShadow = true; scene.add(nm); } }
   return { zonesButin: [{ x: 400, z: 40, rayon: 70, nom: 'Port : jetées' }], pointsButin: loot.map((p) => ({ x: Math.round(p.x * 10) / 10, y: p.y, z: Math.round(p.z * 10) / 10, zone: p.zone })) };
+}
+
+// ---- place ronde de la Grande Ville (image : place avec fontaine au centre) : disque pavé de 11 m de rayon au carrefour central, fontaine, 4 bancs, arbres en bacs ----
+export function construirePlace(ctx, rand, { cx, cz, y }) {
+  const { scene } = ctx;
+  const pave = new THREE.Mesh(new THREE.CircleGeometry(11, 40), mat({ map: null, color: 0xc9c1ad }));
+  pave.rotation.x = -Math.PI / 2; pave.position.set(cx, y + 0.09, cz); pave.receiveShadow = true; scene.add(pave);
+  const anneau = new THREE.Mesh(new THREE.RingGeometry(10.2, 11, 40), mat({ color: 0x8f8877 })); anneau.rotation.x = -Math.PI / 2; anneau.position.set(cx, y + 0.1, cz); scene.add(anneau);
+  const bassin = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.2, 0.9, 28), mat({ color: 0xb8b4a8 })); bassin.position.set(cx, y + 0.45, cz); scene.add(bassin);
+  const eau = new THREE.Mesh(new THREE.CircleGeometry(3.5, 28), new THREE.MeshBasicMaterial({ color: 0x5aa6c9 })); eau.rotation.x = -Math.PI / 2; eau.position.set(cx, y + 0.86, cz); scene.add(eau);
+  const pilier = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 2.6, 12), mat({ color: 0xb8b4a8 })); pilier.position.set(cx, y + 1.3, cz); scene.add(pilier);
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.5, 1.6, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xcfeaf5, transparent: true, opacity: 0.6, side: THREE.DoubleSide })); jet.position.set(cx, y + 3.4, cz); scene.add(jet);
+  solide(ctx, cx - 4.2, cz - 4.2, cx + 4.2, cz + 4.2, y, y + 0.9);
+  const bancs = new MaillageBoites(2);
+  for (const a of [0, 1, 2, 3]) { const ang = a * Math.PI / 2 + Math.PI / 4, bx = cx + Math.cos(ang) * 8, bz = cz + Math.sin(ang) * 8; bancs.ajouter(bx - 1, y, bz - 0.3, bx + 1, y + 0.5, bz + 0.3, 0x6b4f32); solide(ctx, bx - 1, bz - 0.3, bx + 1, bz + 0.3, y, y + 0.5); }
+  const o = bancs.construire(mat({ vertexColors: true })); if (o) scene.add(o);
 }

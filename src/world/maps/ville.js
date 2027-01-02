@@ -9,10 +9,10 @@
 import * as THREE from 'three';
 import { chargerTexture, materiauTexture, solide, plancher, MaillageBoites, matCouleur } from './outils.js';
 
-// Grande ville (300 x 240 m) : 5 rues nord-sud x 4 rues est-ouest = 30 blocs. « unie » : chaque bâtiment a UNE couleur unie (pas d'images sur les murs).
-export const VILLE1 = { id: 'ville1', nom: 'Grande Ville', cx: 5, cz: -47, demiX: 150, demiZ: 120, niveau: 0.9, graine: 7, unie: true,
+// Grande ville (320 x 280 m, comme sur l'image de référence) : 5 rues nord-sud x 5 rues est-ouest = 36 blocs, place ronde au carrefour central (secteur-decor.js). « unie » : chaque bâtiment a UNE couleur unie (pas d'images sur les murs).
+export const VILLE1 = { id: 'ville1', nom: 'Grande Ville', cx: 0, cz: -40, demiX: 160, demiZ: 140, niveau: 0.9, graine: 7, unie: true,
   // rues : [position locale, largeur] ; N-S = x, E-O = z
-  rues: { x: [[-105, 8], [-52, 8], [0, 12], [52, 8], [105, 8]], z: [[-75, 10], [-25, 8], [30, 12], [82, 8]] } };
+  rues: { x: [[-110, 8], [-55, 8], [0, 12], [55, 8], [110, 8]], z: [[-100, 10], [-50, 8], [0, 12], [50, 8], [100, 10]] }, bandes: [[0, -145], [1, 118]], largeurBande: 24 };
 const COULEURS_UNIES = [0xd8c8a8, 0xb8b8b0, 0xc9a86a, 0xa9b8c4, 0xc08a70, 0xa4a888, 0xe6e0d0, 0x9aa0a8, 0xcdb7a0];
 
 const HS = 3.0;          // hauteur d'un étage (réduite)

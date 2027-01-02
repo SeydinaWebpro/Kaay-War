@@ -10,7 +10,7 @@ import { construireVille, VILLE1 } from './ville.js';
 import { construireAeroport, AEROPORT } from './aeroport.js';
 import { construireBase, BASE } from './secteur-base.js';
 import { construireFerme, FERME, couleurSol } from './secteur-ferme.js';
-import { construireDecor, construirePortEst } from './secteur-decor.js';
+import { construireDecor, construirePortEst, construirePlace } from './secteur-decor.js';
 import { ILE_DONNEES as D } from './ile-donnees.js';
 import { ROUTES_IMAGE } from './routes-donnees.js';
 import { creerAmbiance, aleatoire, lisse, chargerTexture, solide } from './outils.js';
@@ -229,6 +229,7 @@ export function construire(ctx) {
   const ferme = construireFerme(ctx, rand);
   const decor = construireDecor(ctx, rand, { hauteur, camp: CAMP });
   const portEst = construirePortEst(ctx, rand, { hauteur });
+  construirePlace(ctx, rand, { cx: VILLE1.cx, cz: VILLE1.cz, y: VILLE1.niveau });
 
   // --- apparitions (classique) : 8 par camp, face à face dans la clairière centrale, 70 m d'écart ---
   const spawnPoints = [], apparitions = [];
@@ -259,7 +260,7 @@ export function construire(ctx) {
       zones: zonesButin.map((z) => ({ nom: z.nom, x: z.x, z: z.z })), lac: { x: -230, z: 190, rayon: 130 }, riviere: [],
       minimap: { image: './models/private/images/carte-ile.jpg', largeurPx: 1080, hauteurPx: 864, centrePx: [550, 436], metresParPx: 0.95 },   // image de référence : x = (px - 550) * 0.95, z = (py - 436) * 0.95
     },
-    update(dt) { ambiance.update(dt); avion.update(dt); largages.update(dt); },
+    update(dt) { ambiance.update(dt); avion.update(dt); largages.update(dt); decor.update?.(dt); },
   };
 }
 export { ROUTES as routes };

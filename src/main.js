@@ -6,6 +6,7 @@ import { createWorld } from './world/index.js';
 import { createPlayer } from './player/index.js';
 import { createEnemies } from './enemies/index.js';
 import { installerPause } from './core/pause.js';
+import { createMesure } from './core/mesure.js';
 import { createQualite, niveauInitial, NIVEAUX } from './core/qualite.js';
 
 const canvas = document.getElementById('game');
@@ -26,6 +27,7 @@ if (import.meta.env.DEV) window.game = game;
 
 installerPause(game); // game.paused / game.pause() / game.resume() pour les menus
 createQualite(game, { antialiasInitial: qualiteDepart.antialias }); // F9 : change la qualité ; règle aussi la résolution
+const mesure = createMesure(game); // F3 (ou ?fps=1) : affiche les FPS, triangles et appels de dessin
 game.world = createWorld(game);
 game.enemies = createEnemies(game);
 game.player = createPlayer(game);
@@ -47,6 +49,7 @@ function loop() {
     game.player.update(dt);
   }
   renderer.render(scene, camera);
+  mesure.image();
   requestAnimationFrame(loop);
 }
 loop();

@@ -6,9 +6,11 @@ import { createEnemy } from './enemy.js';
 import { chargerPersonnage } from './apparence.js';
 import { creerNavigation } from './navigation.js';
 import { createWaves } from '../modes/waves.js';
+import { createClassique } from '../modes/classique.js';
 import { pointsApparition } from '../modes/carte.js';
 import { limitesDuSecteur, cleLimites } from '../modes/secteur.js';
 import { createWaveBanner } from '../ui/waveBanner.js';
+import { createScoreHud } from '../ui/scoreHud.js';
 import { createEndScreen } from '../ui/endScreen.js';
 import { createMenus } from '../ui/menus.js';
 
@@ -84,13 +86,29 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
 
   // L'écran de victoire : « Rejouer » appelle le rejouer() de A (CONTRACT.md), qui émet ensuite game:reset.
   const endScreen = createEndScreen({ onReplay: () => game.player?.rejouer?.() });
-  const mode = createWaves({
+  const vagues = createWaves({
     events: game.events,
     list,
     spawnAt: ([x, y, z]) => spawn(new THREE.Vector3(x, y, z)),
     positions: () => positionsDuMonde(game, sansPoint),
     joueur: () => game.player?.getPosition?.(), // pas d'apparition à moins de 10 m du joueur
   });
+
+  // (étape M4b) Le mode Classique : des manches 5 contre 5 (toi + 4 alliés contre 5 ennemis), avec score et barres d'équipe.
+  const classique = createClassique({
+    events: game.events,
+    spawnBot: ([x, y, z], camp) => spawn(new THREE.Vector3(x, y, z), { camp }),
+    retirerBots: () => retirerTousLesBots(),
+    points: () => pointsApparition(game.world, 'classique'),
+    joueur: () => {
+      const p = game.player;
+      const vivant = Boolean(p) && !p.dead && !(p.health <= 0);
+      return { vivant, vie: vivant ? p.health / (p.maxHealth ?? 100) : 0 };
+    },
+    reapparaitreJoueur: (point) => game.player?.respawn?.(point),
+  });
+  // Le mode en cours : les vagues au départ (et pour les autres modes), le Classique quand on le choisit dans le menu.
+  let mode = vagues;
 
   // Le mode choisi dans le menu ('classique' ou 'battle-royale'), pour les modes à venir (équipes, zone qui rétrécit).
   let modeLance = null;
@@ -101,8 +119,9 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     game,
     terminerPartie: () => mode.stop(),
     etatPartie: () => mode.getState(),
-    apresLancement: (id) => { modeLance = id; terrainChange(); },
+    apresLancement: (id) => { modeLance = id; mode = id === 'classique' ? classique : vagues; terrainChange(); },
   });
+  const scoreHud = createScoreHud();
   const banner = createWaveBanner(); // (créé en dernier)
 
   // Retire tous les bots, sans points ni enemy:killed.
@@ -120,6 +139,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
   // Le joueur rejoue (CONTRACT.md : game:reset, émis par A) : on retire tous les bots, puis les vagues
   // repartent de zéro (vague 1 dans 5 s, score à 0).
   game.events.on('game:reset', () => {
+    if (mode.joueurDeRetour?.()) return; // Classique : le joueur, mort pendant la manche, revient avec Entrée : la manche continue
     retirerTousLesBots();
     mode.reset();
   });
@@ -157,8 +177,8 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
     list,
     allies, // les bots du camp du joueur (vide tant qu'aucun n'a été créé avec spawn(position, { camp: 0 }))
     spawn,
-    mode,
     nav, // la navigation des bots (null si chasse: false)
+    get mode() { return mode; }, // le mode en cours (vagues ou Classique)
     get modeLance() { return modeLance; },
     update(dt) {
       const cle = cleTerrain();
@@ -174,7 +194,10 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
       // Le joueur est créé après les ennemis : on lit sa position à chaque image
       // (jamais à la création), une seule fois pour tous les bots.
       // Une fois la partie perdue ou gagnée, les bots ne voient plus personne : ils s'arrêtent et ne tirent plus.
-      const cible = mode.getState().resultat ? undefined : game.player?.getPosition();
+      // Hors combat (partie finie, compte à rebours, entre deux manches du Classique) les bots ne voient personne : ils ne bougent pas.
+      const etatMode = mode.getState();
+      const horsCombat = Boolean(etatMode.resultat || etatMode.figes);
+      const cible = horsCombat ? undefined : game.player?.getPosition();
       // Les obstacles viennent du monde de B (CONTRACT.md : world.colliders).
       const colliders = game.world?.colliders ?? [];
       // Chaque bot reçoit la liste de tous les bots, pour ne pas leur rentrer dedans.
@@ -184,7 +207,7 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
         // (étape M4a) Deux camps : chaque ennemi vise le plus proche entre le joueur (s'il est en vie) et un allié ;
         // chaque allié vise l'ennemi le plus proche. Tous se contournent entre eux (liste `tous`).
         const tous = [...list, ...allies];
-        const fini = Boolean(mode.getState().resultat);
+        const fini = horsCombat;
         const joueurVivant = cible && !(game.player?.health <= 0);
         for (const enemy of list) {
           let versCible = joueurVivant ? cible : undefined;
@@ -210,7 +233,11 @@ export function createEnemies(game, { apparence = chargerPersonnage, chasse = tr
         }
       }
       const etat = mode.getState();
-      banner.update(etat);
+      const enClassique = etat.type === 'classique';
+      banner.visible(!enClassique);
+      scoreHud.visible(enClassique);
+      if (enClassique) scoreHud.update(etat);
+      else banner.update(etat);
       endScreen.update(etat, dt);
     },
   };

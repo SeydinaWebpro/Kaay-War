@@ -350,6 +350,28 @@ export const CSS = `
 }
 .kw-bandeau-victoire { color: var(--kw-turquoise); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 26px rgba(53, 214, 200, 0.35); }
 .kw-bandeau-alerte { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 26px rgba(165, 43, 43, 0.5); }
+/* Barre de score du mode Classique : [5 barres de ton équipe] [score] [5 barres des ennemis], toutes sur une ligne */
+.kw-score { align-items: center; gap: 22px; padding: 8px 22px 10px; border-radius: 16px; font-family: var(--kw-police); color: var(--kw-texte); user-select: none;
+  background: linear-gradient(135deg, rgba(48, 59, 64, 0.72), rgba(23, 28, 32, 0.6)); backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.04); text-shadow: 0 0 3px #000; }
+.kw-score, .kw-score * { box-sizing: border-box; }
+.kw-score-equipe { display: flex; align-items: center; gap: 6px; }
+.kw-score-barre { position: relative; display: block; width: 34px; height: 10px; flex: none; border-radius: 3px; overflow: hidden;
+  background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); transition: width 0.15s, height 0.15s, opacity 0.2s; }
+.kw-score-vie { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--kw-turquoise); transition: width 0.15s; }
+.kw-score-equipe-ennemie .kw-score-vie { background: #D04545; }
+/* à terre : la barre devient un carré dont l'intérieur est vide */
+.kw-score-aterre { width: 14px; height: 14px; border-radius: 2px; background: transparent; box-shadow: inset 0 0 0 2px var(--kw-turquoise); }
+.kw-score-equipe-ennemie .kw-score-aterre { box-shadow: inset 0 0 0 2px #D04545; }
+.kw-score-aterre .kw-score-vie { display: none; }
+/* mort : la barre disparaît (sa place reste, pour que les autres ne bougent pas) */
+.kw-score-mort { opacity: 0; }
+.kw-score-centre { display: flex; flex-direction: column; align-items: center; min-width: 150px; }
+.kw-score-nombres { display: flex; align-items: baseline; gap: 12px; font-family: var(--kw-police-titre); font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: 0.04em; }
+.kw-score-nb-amie { color: var(--kw-turquoise); }
+.kw-score-nb-ennemie { color: #E06060; }
+.kw-score-tiret { color: var(--kw-discret); font-size: 26px; }
+.kw-score-info { margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--kw-sable); white-space: nowrap; }
 
 @media (max-width: 1100px) {
   .kw-barre { gap: 16px; }
@@ -384,6 +406,13 @@ export const CSS = `
   .kw-marque-nom { font-size: 28px; }
   .kw-corps { padding-left: 16px; padding-right: 16px; }
   .kw-bandeau { font-size: 13px; padding: 5px 14px; }
+  .kw-score { gap: 10px; padding: 6px 12px 8px; }
+  .kw-score-barre { width: 20px; height: 8px; }
+  .kw-score-aterre { width: 11px; height: 11px; }
+  .kw-score-equipe { gap: 4px; }
+  .kw-score-centre { min-width: 96px; }
+  .kw-score-nombres { font-size: 28px; gap: 8px; }
+  .kw-score-info { font-size: 10px; letter-spacing: 0.14em; }
 }
 @media (max-height: 760px) {
   .kw-barre { min-height: 62px; }

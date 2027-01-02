@@ -90,3 +90,18 @@ Nord-ouest (centre -271, -200 ; 244 x 136 m, plateau plat niveau 0,5) : champs P
 
 ## Étape B72 : mini-carte
 L'image de référence (nettoyée : logo et panneaux retirés de la mer) est dans public/models/private/images/carte-ile.jpg ; `carte.minimap` donne sa calibration (px = x / 0,95 + 550 ; py = z / 0,95 + 436). Voir MESSAGE-POUR-CLAUDE-A.md.
+
+## Étape B73 : Grande Ville agrandie + place centrale
+- ville.js : la Grande Ville fait maintenant 320 × 280 m (centre x 0, z -40), 5 × 5 rues, 36 blocs de bâtiments. Bandes d'apparition recalculées (équipes face à face, 8 points chacune).
+- secteur-decor.js : `construirePlace` = place ronde pavée (rayon 11 m) au centre, fontaine avec bassin (collision) et 4 bancs.
+- secteur-ferme.js / registre.js : la ferme est rétrécie (x -392..-160) pour ne pas chevaucher la ville ; limites de secteurs mises à jour.
+- routes-donnees.js : routes régénérées avec les nouvelles zones de la ville et de la ferme.
+
+## Étape B74 : cascade animée
+secteur-decor.js : la nappe de la cascade défile maintenant (filets d'eau blancs/bleus qui descendent), l'écume au pied pulse et une brume légère respire. `construireDecor` renvoie `update(dt)` ; monde.js l'appelle dans son update. Si le canvas n'existe pas, la nappe reste simple.
+
+## Étape B75 : hangars à toit en arc
+outils.js : nouveau type de toit `toit: { type: 'voute', h }` (demi-cylindre couché + pignons en demi-disque, sans collision, comme le pignon). aeroport.js (3 hangars) et secteur-base.js (2 hangars) l'utilisent avec h 4,5 m et l'image hangar_toit.jpg. Les autres bâtiments gardent leur toit à pignon.
+
+## Étape B76 : navires et grues détaillés
+secteur-decor.js (construirePortEst) : 3 grues de quai (pieds entretoisés, cabine, flèche en treillis avec bout rouge/blanc, contrepoids, chariot + conteneur suspendu) ; 3 navires (carène rouge, flanc sombre, proue effilée, gaillard, château à 3 étages avec vitres, passerelle, cheminée, mât, piles de conteneurs, garde-corps). Navires et grues sont fusionnés en quelques objets (peu d'appels de dessin). Collision des grues : pied 4,4 × 4,4 m (inchangée sinon).
