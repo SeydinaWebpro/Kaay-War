@@ -10,7 +10,6 @@ import { creerMains } from './mains.js';
 import { creerEffets } from './effets.js';
 
 const PORTEE = 100;        // mètres
-const DUREE_IMPACT = 0.3;  // secondes
 const DELAI_CHANGEMENT = 0.25; // temps avant de pouvoir tirer après un changement d'arme
 const DUREE_FLASH = 0.05;  // secondes d'affichage du flash à la bouche du canon
 const POSITION_BOITE = [0.22, -0.2, -0.5]; // où se place la forme en boîtes (repli)
@@ -89,17 +88,8 @@ export function createWeapons(game, options = {}) {
   const effets = creerEffets(game); // traînées de tir et douilles
   const departTraceur = new THREE.Vector3();
 
-  // --- Petites boules jaunes pour voir où le tir arrive ---
-  const impacts = [];
-  const geoImpact = new THREE.SphereGeometry(0.06, 8, 8);
-  const matImpact = new THREE.MeshBasicMaterial({ color: 0xffdd33 });
-
-  function marquerImpact(point) {
-    const m = new THREE.Mesh(geoImpact, matImpact);
-    m.position.copy(point);
-    game.scene.add(m);
-    impacts.push({ mesh: m, vie: DUREE_IMPACT });
-  }
+  // Impact d'un tir : étincelles et poussière sur un mur, gouttelettes rouges sur un bot (voir effets.js)
+  function marquerImpact(point, surBot = false) { effets.impact(point, surBot); }
 
   let fovBase = game.camera.fov; // champ de vision normal (rétabli en sortant de la visée)
   let visee = false;   // clic droit maintenu : on vise
@@ -271,7 +261,7 @@ export function createWeapons(game, options = {}) {
     for (let i = 0; i < plombs; i++) {
       const impact = tirer(game, PORTEE, dispersion);
       if (!impact) continue;
-      marquerImpact(impact.point);
+      marquerImpact(impact.point, !!impact.enemy);
       if (i < 3) { a.flash.getWorldPosition(departTraceur); effets.traceur(departTraceur, impact.point); } // traînée : au plus 3 par tir (fusil à pompe)
       if (impact.enemy) {
         const zone = zoneTouchee(impact.point.y - (impact.enemy.object3D?.position?.y ?? 0));
@@ -501,14 +491,6 @@ export function createWeapons(game, options = {}) {
       animerPoings(dt);
 
       effets.update(dt);
-      // Les impacts disparaissent vite
-      for (let i = impacts.length - 1; i >= 0; i--) {
-        impacts[i].vie -= dt;
-        if (impacts[i].vie <= 0) {
-          game.scene.remove(impacts[i].mesh);
-          impacts.splice(i, 1);
-        }
-      }
     },
   };
 }
