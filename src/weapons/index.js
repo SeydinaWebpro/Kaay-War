@@ -7,6 +7,7 @@ import { ARMES_DEPART } from './definitions.js';
 import { creerVisuel } from './visuel.js';
 import { createPickups } from './pickups.js';
 import { creerMains } from './mains.js';
+import { creerEffets } from './effets.js';
 
 const PORTEE = 100;        // mètres
 const DUREE_IMPACT = 0.3;  // secondes
@@ -84,6 +85,9 @@ export function createWeapons(game, options = {}) {
   // --- Armes posées au sol ---
   const pickups = createPickups(game);
   let invite = ''; // message affiché à l'écran quand une arme est à portée
+
+  const effets = creerEffets(game); // traînées de tir et douilles
+  const departTraceur = new THREE.Vector3();
 
   // --- Petites boules jaunes pour voir où le tir arrive ---
   const impacts = [];
@@ -259,6 +263,7 @@ export function createWeapons(game, options = {}) {
     flashRestant = DUREE_FLASH;
     a.flash.scale.setScalar(0.7 + Math.random() * 0.8);
     a.flash.visible = true;
+    if (!a.def.plombs) effets.douille(a.modele); // le fusil à pompe n'éjecte pas à chaque tir
     // Un tir = un ou plusieurs rayons (plombs). En visée, la dispersion est deux fois plus serrée.
     const plombs = a.def.plombs ?? 1;
     const dispersion = dispersionActuelle(a);
@@ -267,6 +272,7 @@ export function createWeapons(game, options = {}) {
       const impact = tirer(game, PORTEE, dispersion);
       if (!impact) continue;
       marquerImpact(impact.point);
+      if (i < 3) { a.flash.getWorldPosition(departTraceur); effets.traceur(departTraceur, impact.point); } // traînée : au plus 3 par tir (fusil à pompe)
       if (impact.enemy) {
         const zone = zoneTouchee(impact.point.y - (impact.enemy.object3D?.position?.y ?? 0));
         const cumul = degatsParEnnemi.get(impact.enemy) ?? { total: 0, zone: null, point: impact.point };
@@ -494,6 +500,7 @@ export function createWeapons(game, options = {}) {
       animerMains(a, dt, v);
       animerPoings(dt);
 
+      effets.update(dt);
       // Les impacts disparaissent vite
       for (let i = impacts.length - 1; i >= 0; i--) {
         impacts[i].vie -= dt;
